@@ -19,6 +19,7 @@ use Modules\HRM\Models\Employee\EmployeePolicy;
 use Modules\HRM\Models\Holiday;
 use Modules\HRM\Models\Roster\RosterDuty;
 use Modules\HRM\Models\Roster\RosterOvertime;
+use Modules\HRM\Services\ApprovalEngine;
 use Modules\HRM\Services\Attendance\OffDayResolver;
 
 class AttendanceDailyRepository implements AttendanceDailyRepositoryInterface
@@ -213,11 +214,17 @@ class AttendanceDailyRepository implements AttendanceDailyRepositoryInterface
             } catch (\Throwable $e) {
             }
         }
-        RosterOvertime::create([
+        $created = RosterOvertime::create([
             'employee_id' => $daily->employee_id, 'overtime_date' => $daily->duty_date, 'overtime_type' => $isExtra ? 'Extra Duty' : 'Overtime',
             'shift_id' => $daily->primary_shift_id, 'start_time' => $startTime, 'end_time' => $endTime, 'hours' => $hours,
             'reason' => 'Auto-generated from attendance — worked '.$worked.'h'.($isExtra ? ' on holiday/off day' : " vs duty {$dutyHours}h (excess {$hours}h)"), 'status' => 'Pending',
         ]);
+
+        // Live path, live ping: a day the pipeline just materialized is a new claim
+        // and its first stage is told — exactly one ping per new day. Recomputes that
+        // only update hours stay silent, and batch backfills never ping at all.
+        // Sent in-transaction like every other approval ping in this codebase.
+        app(ApprovalEngine::class)->notifyNewOvertime($created);
     }
 
     private function deriveStatus(AttendanceDaily $daily, AttendancePair $pair): string

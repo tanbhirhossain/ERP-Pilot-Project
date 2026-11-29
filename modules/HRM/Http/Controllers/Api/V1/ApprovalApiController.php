@@ -50,6 +50,21 @@ class ApprovalApiController extends Controller
             'type' => ['nullable', 'in:leave,overtime'],
         ]);
 
+        // Same 14-day freshness net as the web queue: the desk must show days the
+        // pipeline hasn't materialized into requests yet. Quiet by design — a poll
+        // must never ping approvers — and throttled to one run per five minutes,
+        // because a phone polling the desk must not re-scan attendance each time.
+        // (Concurrent polls racing past the throttle are harmless: the sync is idempotent.)
+        if (($data['type'] ?? null) !== 'leave'
+            && \Illuminate\Support\Facades\Cache::get('overtime-desk-sync-at', 0) < now()->subMinutes(5)->timestamp) {
+            \Illuminate\Support\Facades\Cache::put('overtime-desk-sync-at', now()->timestamp, 600);
+            $sync = app(\Modules\HRM\Services\RosterOvertimeService::class);
+            $from = now()->subDays(14)->toDateString();
+            $to = now()->subDay()->toDateString();
+            $sync->syncFromAttendance('Overtime', $from, $to);
+            $sync->syncFromAttendance('Extra Duty', $from, $to);
+        }
+
         $queue = $this->engine->queueFor($request->user());
 
         if (($data['type'] ?? null) === 'leave') {

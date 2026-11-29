@@ -19,6 +19,7 @@ use Modules\HRM\Interfaces\Roster\RosterOvertimeRepositoryInterface;
 use Modules\HRM\Services\LeaveRequestService;
 use Modules\HRM\Services\LeaveWorkspaceService;
 use Modules\HRM\Support\Api\ApiResponse;
+use Modules\HRM\Support\Api\OvertimeSource;
 use Modules\HRM\Support\Api\ResolvesTeamScope;
 
 /**
@@ -297,6 +298,8 @@ class TeamApiController extends Controller
             $data['overtime_type'] ?? null,
             $data['per_page'] ?? 20,
         );
+
+        OvertimeSource::forRows($page->getCollection())->attachToModels($page->getCollection());
 
         return ApiResponse::paginated($page, 'Team overtime records.');
     }

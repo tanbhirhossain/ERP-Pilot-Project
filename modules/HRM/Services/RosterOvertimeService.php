@@ -215,8 +215,14 @@ class RosterOvertimeService
         return $this->repo->findOrFail($id);
     }
 
-    /** Backfill approval requests from existing attendance dailies without duplicating any employee/date request. */
-    public function syncFromAttendance(string $kind, ?string $from = null, ?string $to = null): array
+    /**
+     * Backfill approval requests from existing attendance dailies without duplicating any employee/date request.
+     *
+     * A backfill reconciles history — it never pings approvers per row, because a single run can
+     * legitimately create thousands of rows (one FCM + bell ping each would bury the approvers).
+     * Fresh claims still ping through their own endpoints (mobile claim, on-behalf claim).
+     */
+    public function syncFromAttendance(string $kind, ?string $from = null, ?string $to = null, bool $notify = false): array
     {
         if (! in_array($kind, ['Overtime', 'Extra Duty'], true)) {
             throw ValidationException::withMessages(['kind' => 'Choose Overtime or Extra Duty.']);
@@ -236,7 +242,7 @@ class RosterOvertimeService
         if ($to !== null) {
             $dailyQuery->whereDate('duty_date', '<=', $to);
         }
-        $dailyQuery->orderBy('id')->chunkById(400, function ($dailies) use ($kind, $chained, &$created, &$skipped): void {
+        $dailyQuery->orderBy('id')->chunkById(400, function ($dailies) use ($kind, $chained, $notify, &$created, &$skipped): void {
             $employeeIds = $dailies->pluck('employee_id')->unique()->values()->all();
             $dates = $dailies->map(fn ($daily) => Carbon::parse($daily->duty_date)->toDateString());
             $from = $dates->min();
@@ -329,7 +335,7 @@ class RosterOvertimeService
                 }
                 $existingKeys[$key] = true;
                 $created++;
-                if ($chained) {
+                if ($notify && $chained) {
                     app(ApprovalEngine::class)->notifyNewOvertime($newRow);
                 }
             }

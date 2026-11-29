@@ -11,6 +11,7 @@ import type { Paginator } from '@core/types';
 import { confirmDialog, promptDialog } from '@core/Composables/useConfirm';
 import { useToast } from '@core/Composables/useToast';
 import { Button } from '@/components/ui/button';
+import { formatDate } from '@core/Utils/format';
 
 interface Row {
   id: number; employee_id: string; employee: string; overtime_date: string; overtime_type: string;
@@ -77,7 +78,7 @@ const columns: DataTableColumn[] = [
   { key: 'hours', label: 'Approved hours', align: 'center' },
   { key: 'worked_hours', label: 'Attendance hours', align: 'center' },
   { key: 'attendance_status', label: 'Attendance status', align: 'center' },
-  { key: 'actions', label: 'Decision', align: 'right', exportable: false, width: '9rem' },
+  { key: 'actions', label: 'Decision', align: 'right', exportable: false, width: '12rem' },
 ];
 function setHours(id: number, event: Event) { editedHours[id] = Number((event.target as HTMLInputElement).value); }
 async function decide(row: Row, decision: 'approve' | 'reject') {
@@ -187,7 +188,7 @@ async function syncAttendance() {
     <div class="flex items-start justify-between gap-4">
       <div>
         <h1 class="flex items-center gap-2 text-xl font-bold"><Timer class="size-5" /> Overtime Approval</h1>
-        <p class="mt-1 text-sm text-muted-foreground">Attendance days with `total_overtime_hours` greater than 0.50 hours are loaded automatically for the recent period. Review/edit payable hours; only approved hours enter payroll.</p>
+        <p class="mt-1 text-sm text-muted-foreground">Days with more than 30 minutes of attendance overtime load automatically. Review or adjust the payable hours — only approved hours enter payroll.</p>
       </div>
       <div class="flex gap-2">
         <Button class="rounded-full" @click="downloadPdf(pdfPayload)"><FileDown class="size-4" /> Download PDF</Button>
@@ -210,14 +211,14 @@ async function syncAttendance() {
       @bulk="onBulk"
     >
       <template #cell-employee_id="{ row }"><div><p class="font-mono font-semibold">{{ row.employee_id }}</p><p class="text-xs text-muted-foreground">{{ row.employee }}</p></div></template>
-      <template #cell-overtime_date="{ row }"><span class="inline-flex items-center gap-1"><Clock3 class="size-3" />{{ row.overtime_date }}</span></template>
+      <template #cell-overtime_date="{ row }"><span class="inline-flex items-center gap-1 whitespace-nowrap"><Clock3 class="size-3" />{{ formatDate(row.overtime_date) }}</span></template>
       <template #cell-hours="{ row }">
         <input type="number" min="0.01" :max="Number(row.source_attendance_hours)" step="0.01" :value="editedHours[Number(row.id)] ?? Number(row.hours)" :disabled="!canApprove" @input="setHours(Number(row.id), $event)" class="h-9 w-28 rounded-md border bg-background px-2 text-center font-mono" aria-label="Editable approved overtime hours" />
         <span class="block text-xs text-muted-foreground">Source OT: {{ Number(row.attendance_overtime_hours || 0).toFixed(2) }} h</span>
       </template>
       <template #cell-worked_hours="{ row }">{{ Number(row.worked_hours || 0).toFixed(2) }} h</template>
       <template #cell-attendance_status="{ row }"><span class="rounded-full border bg-muted px-2 py-1 text-xs">{{ row.attendance_status }}</span></template>
-      <template #cell-actions="{ row }"><div class="flex justify-end gap-2"><Button size="sm" class="bg-emerald-600 hover:bg-emerald-700" :disabled="!canApprove" @click="decide(row as unknown as Row, 'approve')"><Check class="size-4" /> Approve</Button><Button size="icon" variant="destructive" :disabled="!canApprove" title="Reject" @click="decide(row as unknown as Row, 'reject')"><X class="size-4" /></Button></div></template>
+      <template #cell-actions="{ row }"><div class="flex shrink-0 justify-end gap-2 whitespace-nowrap"><Button size="sm" class="bg-emerald-600 hover:bg-emerald-700" :disabled="!canApprove" @click="decide(row as unknown as Row, 'approve')"><Check class="size-4" /> Approve</Button><Button size="icon" variant="destructive" :disabled="!canApprove" title="Reject" @click="decide(row as unknown as Row, 'reject')"><X class="size-4" /></Button></div></template>
     </DataTable>
 
     <!--

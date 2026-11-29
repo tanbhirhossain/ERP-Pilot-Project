@@ -16,6 +16,7 @@ use Modules\HRM\Models\Leave\LeaveApprovalAction;
 use Modules\HRM\Models\Leave\LeaveRequest;
 use Modules\HRM\Models\Leave\LeaveRequestWorkflow;
 use Modules\HRM\Notifications\ApprovalNotification;
+use Modules\HRM\Support\Api\OvertimeSource;
 
 /**
  * Dynamic approval engine for Leave + Overtime/Extra-Duty (Phase 2).
@@ -313,6 +314,10 @@ class ApprovalEngine
             ->selectRaw('overtime_id, COUNT(*) AS c')->groupBy('overtime_id')
             ->pluck('c', 'overtime_id');
 
+        // One batched attendance lookup for the whole desk: every item carries its
+        // machine-recorded source next to the claim, so nobody approves blind.
+        $otSource = OvertimeSource::forRows($ots);
+
         $otQueue = [];
         foreach ($ots as $ot) {
             $workflow = $otWorkflows->get($ot->id);
@@ -336,6 +341,9 @@ class ApprovalEngine
                 'overtime_type' => $ot->overtime_type,
                 'overtime_date' => $ot->overtime_date?->toDateString(),
                 'hours' => (float) $ot->hours,
+                'source_hours' => $otSource->sourceHours($ot->employee_id, $ot->overtime_date?->toDateString() ?? '', (string) $ot->overtime_type),
+                'worked_hours' => $otSource->workedHours($ot->employee_id, $ot->overtime_date?->toDateString() ?? ''),
+                'attendance_status' => $otSource->status($ot->employee_id, $ot->overtime_date?->toDateString() ?? ''),
                 'reason' => $ot->reason,
                 'stage_label' => $stage['label'],
                 'stage_position' => $stage['current'] + 1,

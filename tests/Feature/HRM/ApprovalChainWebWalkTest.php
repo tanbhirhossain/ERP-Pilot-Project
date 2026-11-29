@@ -195,7 +195,9 @@ test('a web overtime walks four stages and still writes one cutlist row', functi
 
     $result = app(RosterOvertimeService::class)->syncFromAttendance('Overtime', now()->subDays(5)->toDateString(), now()->subDay()->toDateString());
     expect($result['created'])->toBe(1);
-    expect(wwNoteHas($this->supervisor->id, 'New Overtime claim'))->toBeTrue();
+    // A backfill reconciles history — it stays silent even with a chain configured.
+    // The live pipeline path pings on creation (pinned in OvertimeApprovalFlowTest).
+    expect(wwNoteHas($this->supervisor->id, 'New Overtime claim'))->toBeFalse();
 
     $row = RosterOvertime::query()->where('employee_id', 'WW-A1')->firstOrFail();
 

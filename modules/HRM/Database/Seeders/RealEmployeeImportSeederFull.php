@@ -187,7 +187,11 @@ class RealEmployeeImportSeederFull extends Seeder
                 $empType = strtolower(trim((string) ($row['T'] ?? 'fulltime')));
                 $jobType = $row['U'] ? trim((string) $row['U']) : null;
                 $joiningSalary = $row['V'] ? (float) $row['V'] : null;
-                $allowOvertime = ! empty($row['W']) && (int) $row['W'] === 1;
+                // Empty/missing column means "unknown", not "blocked": an unknown flag must
+                // leave the employee eligible (the approver still decides every hour).
+                // Defaulting to blocked here once disabled overtime for the whole company.
+                $rawOvertime = $row['W'] ?? null;
+                $allowOvertime = ($rawOvertime === null || $rawOvertime === '') ? true : ((int) $rawOvertime === 1);
                 $allowBonus = ! empty($row['X']) && (int) $row['X'] === 1;
                 $paymentCriteria = $row['Y'] ? trim((string) $row['Y']) : 'general';
                 $basicPay = $row['Z'] ? (float) $row['Z'] : 0;

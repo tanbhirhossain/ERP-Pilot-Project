@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Modules\HRM\Interfaces\Roster\RosterOvertimeRepositoryInterface;
 use Modules\HRM\Support\Api\ApiResponse;
+use Modules\HRM\Support\Api\OvertimeSource;
 use Modules\HRM\Support\Api\ResolvesApiEmployee;
 
 /**
@@ -19,7 +20,7 @@ use Modules\HRM\Support\Api\ResolvesApiEmployee;
  * own claims; the employee then claims (POST) duty the sync missed. Approval
  * itself stays with the roster desk until the Phase-2 multi-stage chain lands.
  *
- * GET  /api/v1/overtimes?type=&status=&from=&to=  my OT/ED records
+ * GET  /api/v1/overtimes?overtime_type=&status=&from=&to=  my OT/ED records (each with source_hours/worked_hours/attendance_status)
  * POST /api/v1/overtimes                          claim OT/ED
  * GET  /api/v1/overtimes/{id}                     one record + approver
  * POST /api/v1/overtimes/{id}/cancel              cancel a Pending claim
@@ -68,6 +69,8 @@ class OvertimeApiController extends Controller
             $data['to'] ?? null,
             $data['per_page'] ?? 20,
         );
+
+        OvertimeSource::forRows($page->getCollection())->attachToModels($page->getCollection());
 
         return ApiResponse::paginated($page, 'My overtime records.');
     }
@@ -147,6 +150,8 @@ class OvertimeApiController extends Controller
         if ($ot === null) {
             return ApiResponse::error('Overtime record not found.', 404);
         }
+
+        OvertimeSource::forRows([$ot])->attachToModels([$ot]);
 
         return ApiResponse::ok($ot, 'Overtime record.');
     }

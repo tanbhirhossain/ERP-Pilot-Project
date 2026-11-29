@@ -42,9 +42,11 @@ final class RosterOvertimeController extends Controller
 
     private function queue(Request $request, string $kind): Response
     {
-        // Refresh recent attendance-derived rows on entry; the manual sync endpoint remains available for older backfills.
+        // Freshness net on entry: the attendance pipeline already creates OT/ED rows at
+        // daily-save time (3x/day), so this only has to catch days saved outside it.
+        // 14 days keeps the page fast; the Backfill button covers older history.
         if ($request->user()?->can('hrm.overtimes.approve')) {
-            $this->service->syncFromAttendance($kind, Carbon::now()->subMonths(3)->startOfMonth()->toDateString(), Carbon::now()->subDay()->toDateString());
+            $this->service->syncFromAttendance($kind, Carbon::now()->subDays(14)->toDateString(), Carbon::now()->subDay()->toDateString());
         }
         $dt = DataTableQuery::fromRequest(
             $request,

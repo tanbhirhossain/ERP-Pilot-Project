@@ -63,7 +63,10 @@ const form = useForm({
     card_issue_date: '',
     job_type: '',
     joining_salary: null as number | null,
-    allow_overtime: false,
+    // Eligible by default: overtime is recorded by attendance and every hour is still
+    // approved by a human, so a new hire must not start invisible to the OT queue.
+    // Bonus stays opt-in — that one pays money without an approval step.
+    allow_overtime: true,
     allow_bonus: false,
     payment_criteria: 'general',
     service_year: null as number | null,
