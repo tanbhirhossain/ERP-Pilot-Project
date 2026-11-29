@@ -6,6 +6,7 @@ use Illuminate\Support\ServiceProvider;
 use Modules\HRM\Console\Commands\EmployeeLoginsCommand;
 use Modules\HRM\Console\Commands\FixAttendancePairingCommand;
 use Modules\HRM\Console\Commands\FixBiometricMappingCommand;
+use Modules\HRM\Console\Commands\ImportSupervisorsCommand;
 use Modules\HRM\Console\Commands\MapDeviceUsersCommand;
 use Modules\HRM\Console\Commands\ReprocessOrphansCommand;
 use Modules\HRM\Console\Commands\RunAttendancePipelineCommand;
@@ -125,6 +126,7 @@ class HRMServiceProvider extends ServiceProvider
                 MapDeviceUsersCommand::class,
                 FixBiometricMappingCommand::class,
                 FixAttendancePairingCommand::class,
+                ImportSupervisorsCommand::class,
             ]);
         }
     }
