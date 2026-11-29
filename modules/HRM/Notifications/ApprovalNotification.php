@@ -51,11 +51,25 @@ class ApprovalNotification extends Notification
      */
     public function toArray(object $notifiable): array
     {
+        // The bell and the notification list deep-link through `url`: without it an
+        // approval ping marks itself read and goes nowhere. Relative on purpose —
+        // the SPA router owns the origin.
         return array_merge([
             'title' => $this->title,
             'body' => $this->body,
             'ref_type' => $this->refType,
             'ref_id' => $this->refId,
+            'url' => $this->deepLink(),
+            'level' => ($this->extra['decision'] ?? null) === 'Rejected' ? 'danger' : 'info',
         ], $this->extra);
+    }
+
+    private function deepLink(): ?string
+    {
+        return match ($this->refType) {
+            'leave' => route('hrm.leaves.show', $this->refId, false),
+            'overtime' => route('hrm.overtimes.show', $this->refId, false),
+            default => null,
+        };
     }
 }

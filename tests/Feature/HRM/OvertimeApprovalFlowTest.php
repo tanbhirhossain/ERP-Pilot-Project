@@ -18,6 +18,7 @@ use Modules\HRM\Models\Attendance\AttendanceDaily;
 use Modules\HRM\Models\Attendance\AttendancePair;
 use Modules\HRM\Models\Roster\RosterOvertime;
 use Modules\HRM\Repositories\Attendance\AttendanceDailyRepository;
+use Modules\HRM\Services\ApprovalEngine;
 use Modules\HRM\Services\RosterOvertimeService;
 
 beforeEach(function (): void {
@@ -212,6 +213,40 @@ test('a pipeline-materialized day pings its first stage exactly once', function 
     // A recompute that only refreshes the same day stays silent.
     app(AttendanceDailyRepository::class)->upsertForPair($pair->fresh());
     expect($pings())->toBe($first);
+});
+
+test('approval pings deep-link to the record', function (): void {
+    [$report, $sup] = oafSupervisedPair($this);
+
+    $this->actingAs($report, 'sanctum')->postJson('/api/v1/overtimes', [
+        'overtime_date' => $this->wed,
+        'overtime_type' => 'Overtime',
+        'hours' => 2,
+        'reason' => 'Deep-link probe',
+    ])->assertCreated();
+
+    $id = RosterOvertime::where('employee_id', 'OAF-A1')->firstOrFail()->id;
+    $note = DB::table('notifications')->where('notifiable_id', $sup->id)->orderByDesc('created_at')->first();
+    $data = json_decode($note->data, true);
+
+    expect($data['ref_type'])->toBe('overtime')
+        ->and($data['ref_id'])->toBe($id)
+        ->and($data['url'])->toBe("/hrm/overtimes/{$id}")
+        ->and($data['level'])->toBe('info');
+});
+
+test('junk supervisor rows never poison the stage', function (): void {
+    [$report, $sup] = oafSupervisedPair($this);
+    // A mapping row pointing at nobody (the FK only lets NULL through, never '').
+    DB::table('employee_supervisors')->insert([
+        'employee_id' => 'OAF-A1', 'supervisor_id' => null, 'supervisor_type' => 'Supervisor',
+    ]);
+
+    // The valid mapping survives; the dead row vanishes instead of becoming user 0.
+    expect(app(ApprovalEngine::class)->supervisorIds('OAF-A1'))->toBe([$sup->id]);
+
+    DB::table('employee_supervisors')->where('employee_id', 'OAF-A1')->where('supervisor_id', $sup->id)->delete();
+    expect(app(ApprovalEngine::class)->supervisorIds('OAF-A1'))->toBe([]);
 });
 
 test('rejecting without a reason is refused', function (): void {

@@ -73,10 +73,14 @@ class ApprovalEngine
     /** @return list<int> */
     public function supervisorIds(string $employeeCode): array
     {
+        // whereNotNull is not enough: an empty-string id passes it and casts to 0,
+        // a "stage" that resolves to user 0 — nobody — instead of falling back to
+        // the desk. Only positive ids are supervisors.
         return EmployeeSupervisor::where('employee_id', $employeeCode)
             ->whereNotNull('supervisor_id')
             ->pluck('supervisor_id')
             ->map(fn ($id): int => (int) $id)
+            ->filter(fn (int $id): bool => $id > 0)
             ->unique()->values()->all();
     }
 
@@ -381,7 +385,7 @@ class ApprovalEngine
                     'comments' => $action->comments,
                     'decided_at' => $action->decided_at?->toDateTimeString(),
                     'summary' => $leave !== null
-                        ? "{$leave->employee_id} · {$leave->leaveType?->name} · {$leave->from_date} → {$leave->to_date} ({$leave->days}d) · {$leave->status}"
+                        ? "{$leave->employee_id} · {$leave->leaveType?->name} · {$leave->from_date?->toDateString()} → {$leave->to_date?->toDateString()} ({$leave->days}d) · {$leave->status}"
                         : null,
                 ];
             }
@@ -402,7 +406,7 @@ class ApprovalEngine
                     'comments' => $action->comments,
                     'decided_at' => $action->decided_at?->toDateTimeString(),
                     'summary' => $ot !== null
-                        ? "{$ot->employee_id} · {$ot->overtime_type} · {$ot->overtime_date} ({$ot->hours}h) · {$ot->status}"
+                        ? "{$ot->employee_id} · {$ot->overtime_type} · {$ot->overtime_date?->toDateString()} ({$ot->hours}h) · {$ot->status}"
                         : null,
                 ];
             }
@@ -560,7 +564,7 @@ class ApprovalEngine
                 $stage['approver_ids'],
                 [],
                 "New leave application from {$leave->employee_id}",
-                "{$leave->days} day(s): {$leave->from_date} → {$leave->to_date}. Waiting on {$stage['label']}.",
+                "{$leave->days} day(s): {$leave->from_date?->toDateString()} → {$leave->to_date?->toDateString()}. Waiting on {$stage['label']}.",
                 'leave',
                 $leave->id,
                 ['stage' => $stage['label']],
@@ -582,7 +586,7 @@ class ApprovalEngine
                 $stage['approver_ids'],
                 [],
                 "New {$overtime->overtime_type} claim from {$overtime->employee_id}",
-                "{$overtime->overtime_date} · {$overtime->hours}h. Waiting on {$stage['label']}.",
+                "{$overtime->overtime_date?->toDateString()} · {$overtime->hours}h. Waiting on {$stage['label']}.",
                 'overtime',
                 $overtime->id,
                 ['stage' => $stage['label']],
@@ -610,7 +614,7 @@ class ApprovalEngine
             $this->ping(
                 [],
                 $applicantId !== null ? [$applicantId] : [],
-                "Leave {$leave->status}: {$leave->from_date} → {$leave->to_date}",
+                "Leave {$leave->status}: {$leave->from_date?->toDateString()} → {$leave->to_date?->toDateString()}",
                 $decision === 'Approved'
                     ? "Final approval complete ({$leave->days} day(s))."
                     : ('Rejected'.($comments !== null && $comments !== '' ? ": {$comments}" : '.')),
@@ -628,7 +632,7 @@ class ApprovalEngine
             array_values(array_diff($stage['approver_ids'], [$actor->id])),
             $applicantId !== null ? [$applicantId] : [],
             "Leave moved to {$stage['label']}",
-            "{$leave->employee_id}: {$leave->from_date} → {$leave->to_date} ({$leave->days}d).",
+            "{$leave->employee_id}: {$leave->from_date?->toDateString()} → {$leave->to_date?->toDateString()} ({$leave->days}d).",
             'leave',
             $leave->id,
             ['stage' => $stage['label'], 'decision' => $decision],
@@ -643,7 +647,7 @@ class ApprovalEngine
             $this->ping(
                 [],
                 $applicantId !== null ? [$applicantId] : [],
-                ucfirst(strtolower($overtime->overtime_type))." {$overtime->status}: {$overtime->overtime_date}",
+                ucfirst(strtolower($overtime->overtime_type))." {$overtime->status}: {$overtime->overtime_date?->toDateString()}",
                 $decision === 'Approved'
                     ? "Final approval complete ({$overtime->hours}h)."
                     : ('Rejected'.($comments !== null && $comments !== '' ? ": {$comments}" : '.')),
@@ -661,7 +665,7 @@ class ApprovalEngine
             array_values(array_diff($stage['approver_ids'], $actor !== null ? [$actor->id] : [])),
             $applicantId !== null ? [$applicantId] : [],
             ucfirst(strtolower($overtime->overtime_type))." moved to {$stage['label']}",
-            "{$overtime->employee_id}: {$overtime->overtime_date} ({$overtime->hours}h).",
+            "{$overtime->employee_id}: {$overtime->overtime_date?->toDateString()} ({$overtime->hours}h).",
             'overtime',
             $overtime->id,
             ['stage' => $stage['label'], 'decision' => $decision],
