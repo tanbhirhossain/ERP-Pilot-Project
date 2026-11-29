@@ -66,7 +66,10 @@ const approve = (row: QueueRow): void => {
   busyId.value = row.id;
   approveForm.post(route('hrm.leaves.approve', row.id), {
     preserveScroll: true,
-    onSuccess: () => toast.success(`Approved ${row.employee}'s ${row.leave_type} for ${days(row.days)}. Attendance now shows the leave.`),
+    // No client toast: the server flash is stage-aware ("stage recorded, still pending" vs the final
+    // "attendance calendar now shows the leave") and already renders as the toast. A client toast here
+    // claimed attendance sync on every mid-chain approval.
+    onSuccess: () => {},
     onError: () => toast.error('Could not approve — the application may no longer be pending.'),
     onFinish: () => (busyId.value = null),
   });
@@ -92,7 +95,7 @@ const submitReject = (row: QueueRow): void => {
     preserveScroll: true,
     onSuccess: () => {
       rejectingId.value = null;
-      toast.success(`${row.employee}'s application was rejected and the reason is on its trail.`);
+      // No client toast: the server flash ("rejected and the reason is recorded on its trail") renders as the toast.
     },
     onError: () => toast.error('Could not reject this application.'),
     onFinish: () => (busyId.value = null),
@@ -133,7 +136,7 @@ const rest = computed(() => props.queue.rows.filter((r) => r.starts_in_days >= 0
         <TriangleAlert class="mt-0.5 size-4 shrink-0 text-danger" />
         <p class="text-[13px]">
           <span class="font-semibold">{{ queue.already_started }}</span>
-          {{ queue.already_started === 1 ? 'application has' : 'applications have' }} already passed its start date.
+          {{ queue.already_started === 1 ? 'application has already passed its start date.' : 'applications have already passed their start dates.' }}
           Approving now marks past attendance days as leave — check whether the employee was actually absent first.
         </p>
       </div>
