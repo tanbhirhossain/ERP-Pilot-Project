@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { HardDrive, Plus, Play, Trash2, X } from 'lucide-vue-next';
+import { HardDrive, Plus, Play, Tag, Trash2, X } from 'lucide-vue-next';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -83,6 +83,9 @@ function statusTone(s: string) {
     >
       <template #actions>
         <div class="flex items-center gap-2">
+          <Link :href="route('accounts.assets.categories.index')">
+            <Button variant="outline" size="sm" class="rounded-full"><Tag class="size-4" /> Categories</Button>
+          </Link>
           <Link :href="route('accounts.assets.depreciation')">
             <Button variant="outline" size="sm" class="rounded-full"><Play class="size-4" /> {{ tr('assets.run') }}</Button>
           </Link>

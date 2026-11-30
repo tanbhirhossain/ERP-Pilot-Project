@@ -235,6 +235,7 @@ export const sidebarMenu: SidebarItem[] = [
         keywords: 'tax allocation, tax deposit, challan, treasury, tds, vds, mushak 6.6, mushak 6.3, tax head',
       },
       { key: 'acc-assets', label: 'Fixed Assets', route: 'accounts.assets.index', icon: HardDrive, permission: 'accounts.assets.view' },
+      { key: 'acc-asset-categories', label: 'Asset Categories', route: 'accounts.assets.categories.index', icon: Tag, permission: 'accounts.assets.view' },
       { key: 'acc-depreciation', label: 'Depreciation Run', route: 'accounts.assets.depreciation', icon: CalendarClock, permission: 'accounts.assets.view' },
       { key: 'acc-budgets', label: 'Budgets', route: 'accounts.budgets.index', icon: PiggyBank, permission: 'accounts.budgets.view' },
       { key: 'acc-budget-variance', label: 'Budget Variance', route: 'accounts.budgets.variance', icon: Wallet, permission: 'accounts.budgets.view' },
