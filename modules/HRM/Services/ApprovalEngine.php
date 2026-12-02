@@ -128,6 +128,97 @@ class ApprovalEngine
     }
 
     /**
+     * Desk access for supervisors WITHOUT the desk permission.
+     *
+     * Stage membership authorizes: a supervisor who has team rows waiting on
+     * them may open a team-scoped desk and decide exactly those rows. The desk
+     * permission holders keep the company-wide view; everyone else gets 403.
+     */
+
+    /** Employee codes whose ACTIVE mapping names this user as supervisor. @return list<string> */
+    public function teamEmployeeIds(User $user): array
+    {
+        return EmployeeSupervisor::where('supervisor_id', $user->id)
+            ->where('is_active', true)
+            ->pluck('employee_id')->unique()->values()->all();
+    }
+
+    /** Whether the chain opens with a supervisor-resolver stage (both stock chains do). */
+    public function supervisorStageFirst(string $chainKey): bool
+    {
+        $steps = $this->steps($chainKey);
+
+        return $steps !== null && ($steps[0]['resolver'] ?? '') === 'supervisor';
+    }
+
+    /** Any Pending team row of this kind still sitting at the supervisor stage? */
+    public function hasTeamOvertimeQueue(User $user, string $kind): bool
+    {
+        $team = $this->teamEmployeeIds($user);
+
+        if ($team === []) {
+            return false;
+        }
+
+        $q = DB::table('roster_overtimes')->where('status', 'Pending')->whereIn('employee_id', $team);
+
+        if ($kind === 'Overtime') {
+            $q->where('overtime_type', 'Overtime');
+        } else {
+            $q->whereIn('overtime_type', ['Extra Duty', 'Holiday Duty']);
+        }
+
+        if ($this->supervisorStageFirst(ApprovalChain::OVERTIME)) {
+            $q->whereNotExists(function ($wf): void {
+                $wf->selectRaw('1')->from('overtime_request_workflows')
+                    ->whereColumn('overtime_request_workflows.overtime_id', 'roster_overtimes.id')
+                    ->where('overtime_request_workflows.current_stage', '>', 0);
+            });
+        }
+
+        return $q->exists();
+    }
+
+    /** Any Pending team leave still sitting at the supervisor stage? */
+    public function hasTeamLeaveQueue(User $user): bool
+    {
+        $team = $this->teamEmployeeIds($user);
+
+        if ($team === []) {
+            return false;
+        }
+
+        $q = DB::table('leave_requests')->where('status', 'Pending')->whereIn('employee_id', $team);
+
+        if ($this->supervisorStageFirst(ApprovalChain::LEAVE)) {
+            $q->whereNotExists(function ($wf): void {
+                $wf->selectRaw('1')->from('leave_request_workflows')
+                    ->whereColumn('leave_request_workflows.leave_request_id', 'leave_requests.id')
+                    ->where('leave_request_workflows.current_stage', '>', 0);
+            });
+        }
+
+        return $q->exists();
+    }
+
+    /** Bell deep-links must open for the applicant too, not just the desks. */
+    public function isOvertimeApplicant(User $user, \Modules\HRM\Models\Roster\RosterOvertime $overtime): bool
+    {
+        return $this->isApplicant($user, $overtime->employee_id);
+    }
+
+    /** Bell deep-links must open for the applicant too, not just the desks. */
+    public function isLeaveApplicant(User $user, LeaveRequest $leave): bool
+    {
+        return $this->isApplicant($user, $leave->employee_id);
+    }
+
+    private function isApplicant(User $user, string $employeeCode): bool
+    {
+        return (int) Employee::where('employee_id', $employeeCode)->value('user_id') === (int) $user->id;
+    }
+
+    /**
      * Whether the user holds the literal `*` permission (directly or via a
      * role): omnipotent, regardless of stage membership. Read off the loaded
      * permission collections rather than `hasPermissionTo()`, which throws

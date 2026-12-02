@@ -35,9 +35,9 @@ class RosterOvertimeService
         return $this->repo->paginate($dt);
     }
 
-    public function attendanceApprovalQueue(DataTableQuery $dt, string $kind): LengthAwarePaginator
+    public function attendanceApprovalQueue(DataTableQuery $dt, string $kind, ?array $teamEmployeeIds = null): LengthAwarePaginator
     {
-        return $this->repo->attendanceApprovalQueue($dt, $kind);
+        return $this->repo->attendanceApprovalQueue($dt, $kind, $teamEmployeeIds, $this->supervisorStageOnly($teamEmployeeIds));
     }
 
     /**
@@ -48,17 +48,17 @@ class RosterOvertimeService
      * SQL so a 2,000-row queue costs one query, and the attendance column is joined on date() because
      * duty_date is stored in both 'Y-m-d' and 'Y-m-d 00:00:00' shapes.
      */
-    public function queueTotals(DataTableQuery $dt, string $kind): array
+    public function queueTotals(DataTableQuery $dt, string $kind, ?array $teamEmployeeIds = null): array
     {
-        $row = $this->filteredQueue($dt, $kind)->selectRaw('count(*) as days, coalesce(sum(roster_overtimes.hours), 0) as approved_hours')
+        $row = $this->filteredQueue($dt, $kind, $teamEmployeeIds)->selectRaw('count(*) as days, coalesce(sum(roster_overtimes.hours), 0) as approved_hours')
             ->toBase()
             ->first();
 
-        $attendance = $this->attendanceAggregate($dt, $kind);
+        $attendance = $this->attendanceAggregate($dt, $kind, $teamEmployeeIds);
 
         return [
             'days' => (int) ($row->days ?? 0),
-            'employees' => $this->employeeCount($dt, $kind),
+            'employees' => $this->employeeCount($dt, $kind, $teamEmployeeIds),
             'approved_hours' => round((float) ($row->approved_hours ?? 0), 2),
             'attendance_hours' => round($attendance['worked'], 2),
             'source_hours' => round($attendance['source'], 2),
@@ -71,9 +71,9 @@ class RosterOvertimeService
      * The sheet is a document, not a screenshot, so this deliberately ignores pagination — but it is
      * capped, because an unbounded print of a 100k-row queue would be a 4,000-page PDF nobody asked for.
      */
-    public function printableSheet(DataTableQuery $dt, string $kind, int $limit = 2000): array
+    public function printableSheet(DataTableQuery $dt, string $kind, int $limit = 2000, ?array $teamEmployeeIds = null): array
     {
-        $rows = $this->filteredQueue($dt, $kind)->orderBy('roster_overtimes.overtime_date')->orderBy('roster_overtimes.employee_id')
+        $rows = $this->filteredQueue($dt, $kind, $teamEmployeeIds)->orderBy('roster_overtimes.overtime_date')->orderBy('roster_overtimes.employee_id')
             ->limit($limit)
             ->get(['roster_overtimes.*']);
 
@@ -152,9 +152,20 @@ class RosterOvertimeService
      * the footer totals and the printable sheet all come through here, so they cannot disagree about
      * what "the current view" means.
      */
-    private function filteredQueue(DataTableQuery $dt, string $kind): \Illuminate\Database\Eloquent\Builder
+    private function filteredQueue(DataTableQuery $dt, string $kind, ?array $teamEmployeeIds = null): \Illuminate\Database\Eloquent\Builder
     {
-        return $this->repo->applyQueueFilters($this->repo->attendanceQueueQuery($kind), $dt);
+        return $this->repo->applyQueueFilters($this->repo->attendanceQueueQuery($kind, $teamEmployeeIds, $this->supervisorStageOnly($teamEmployeeIds)), $dt);
+    }
+
+    /**
+     * A team-scoped desk only ever shows rows still sitting at the supervisor
+     * stage — but only when the chain actually opens with one. Without that
+     * guard a reordered chain would hide rows the supervisor must decide.
+     */
+    private function supervisorStageOnly(?array $teamEmployeeIds): bool
+    {
+        return $teamEmployeeIds !== null
+            && app(ApprovalEngine::class)->supervisorStageFirst(ApprovalChain::OVERTIME);
     }
 
     /**
@@ -164,9 +175,9 @@ class RosterOvertimeService
      * 'Y-m-d' and 'Y-m-d 00:00:00' shapes — and the join is restricted to the filtered queue by id,
      * so this counts exactly what the table is showing and not a row more.
      */
-    private function attendanceAggregate(DataTableQuery $dt, string $kind): array
+    private function attendanceAggregate(DataTableQuery $dt, string $kind, ?array $teamEmployeeIds = null): array
     {
-        $idQuery = $this->filteredQueue($dt, $kind)->toBase()->select('roster_overtimes.id');
+        $idQuery = $this->filteredQueue($dt, $kind, $teamEmployeeIds)->toBase()->select('roster_overtimes.id');
 
         $source = $kind === 'Overtime' ? 'attendance_dailies.total_overtime_hours' : 'attendance_dailies.grand_total_hours';
 
@@ -185,9 +196,9 @@ class RosterOvertimeService
         ];
     }
 
-    private function employeeCount(DataTableQuery $dt, string $kind): int
+    private function employeeCount(DataTableQuery $dt, string $kind, ?array $teamEmployeeIds = null): int
     {
-        return (int) $this->filteredQueue($dt, $kind)
+        return (int) $this->filteredQueue($dt, $kind, $teamEmployeeIds)
             ->toBase()
             ->distinct()
             ->count('roster_overtimes.employee_id');

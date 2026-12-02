@@ -239,11 +239,31 @@ final class LeaveWorkspaceService
      */
     public function approvalQueue(): array
     {
+        return $this->buildQueue(null);
+    }
+
+    /**
+     * The same desk through a supervisor's eyes: only THEIR team's rows that
+     * are actually waiting on them. Pending leaves are few, so the engine
+     * check runs per row instead of in SQL — exact, and still one query.
+     */
+    public function approvalQueueFor(\Modules\CORE\Models\User $user): array
+    {
+        return $this->buildQueue($user);
+    }
+
+    private function buildQueue(?\Modules\CORE\Models\User $user): array
+    {
+        $engine = $user !== null ? app(ApprovalEngine::class) : null;
+        $team = $engine !== null ? $engine->teamEmployeeIds($user) : null;
+
         $rows = LeaveRequest::query()
             ->with(['employee:id,employee_id,full_name,first_name,last_name,department_id', 'employee.department:id,name', 'leaveType:id,name,code,color'])
             ->where('status', 'Pending')
+            ->when($team !== null, fn ($q) => $q->whereIn('employee_id', $team))
             ->orderBy('from_date')
             ->get()
+            ->filter(fn (LeaveRequest $leave): bool => $engine === null || $engine->canApproveLeave($user, $leave)[0])
             ->map(function (LeaveRequest $leave): array {
                 $row = $this->requestRow($leave);
                 $row['waiting_days'] = $leave->created_at !== null ? (int) $leave->created_at->diffInDays(now()) : 0;

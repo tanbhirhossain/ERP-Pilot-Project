@@ -42,6 +42,15 @@ final class RosterOvertimeController extends Controller
 
     private function queue(Request $request, string $kind): Response
     {
+        // Two doors in: the desk permission opens the company-wide queue; a
+        // supervisor without it gets their team-scoped desk when (and only when)
+        // team rows are actually waiting on them. Everyone else gets 403.
+        $user = $request->user();
+        $engine = app(ApprovalEngine::class);
+        $desk = (bool) $user?->can('hrm.overtimes.view');
+        $team = $desk ? null : $engine->teamEmployeeIds($user);
+        abort_unless($desk || ($user !== null && $engine->hasTeamOvertimeQueue($user, $kind)), 403);
+
         // Freshness net on entry: the attendance pipeline already creates OT/ED rows at
         // daily-save time (3x/day), so this only has to catch days saved outside it.
         // 14 days keeps the page fast; the Backfill button covers older history.
@@ -53,7 +62,15 @@ final class RosterOvertimeController extends Controller
             ['id', 'overtime_date', 'hours', 'created_at'],
             ['employee_id', 'department_id', 'designation_id', 'date_from', 'date_to'],
         );
-        $page = $this->service->attendanceApprovalQueue($dt, $kind);
+        $page = $this->service->attendanceApprovalQueue($dt, $kind, $team);
+        if ($team !== null) {
+            // Belt and braces: SQL already scoped team + supervisor stage, but
+            // the engine has the final word on every visible row, so a
+            // supervisor can never even SEE a row they may not decide.
+            $page->setCollection($page->getCollection()->filter(
+                fn (RosterOvertime $row): bool => $engine->canApproveOvertime($user, $row)[0]
+            )->values());
+        }
         $rows = $page->getCollection();
         $dates = $rows->pluck('overtime_date')->map(fn ($date) => $date?->toDateString())->filter()->unique();
         $employees = $rows->pluck('employee_id')->unique();
@@ -88,15 +105,17 @@ final class RosterOvertimeController extends Controller
             'queueRoute' => $isExtra ? 'hrm.extra-duty.index' : 'hrm.overtimes.index',
             'kind' => $kind,
             // Footer totals cover the whole filtered set, not the 25 rows on screen.
-            'totals' => $this->service->queueTotals($dt, $kind),
+            'totals' => $this->service->queueTotals($dt, $kind, $team),
             // The printable sheet is a document: every row of the current view, with the company
             // letterhead the operator would otherwise retype into Word.
             'sheet' => [
-                'rows' => $this->service->printableSheet($dt, $kind),
+                'rows' => $this->service->printableSheet($dt, $kind, 2000, $team),
                 'company' => $this->letterhead(),
                 'filters' => $this->filterSummary($dt),
             ],
-            'canApprove' => (bool) (auth()->user()?->can('hrm.overtimes.approve')),
+            'canApprove' => $team !== null
+                ? $page->getCollection()->isNotEmpty()
+                : (bool) (auth()->user()?->can('hrm.overtimes.approve')),
             'filterDefs' => [
                 // One control, two filter keys: a date range is a single question.
                 ['key' => 'date_range', 'label' => 'Date range', 'kind' => 'daterange', 'fromKey' => 'date_from', 'toKey' => 'date_to'],
@@ -118,7 +137,9 @@ final class RosterOvertimeController extends Controller
      */
     public function bulkApprove(Request $request): RedirectResponse
     {
-        abort_unless($request->user()?->can('hrm.overtimes.approve'), 403);
+        // The service re-checks every id against its stage and skips the rest,
+        // so stage members may enter; without a chain the permission stands alone.
+        abort_unless($request->user()?->can('hrm.overtimes.approve') || $this->chained(), 403);
 
         $data = $request->validate([
             'ids' => ['required', 'array', 'min:1', 'max:500'],
@@ -216,6 +237,13 @@ final class RosterOvertimeController extends Controller
     public function show(RosterOvertime $overtime): Response
     {
         $o = $this->service->findOrFail($overtime->id);
+        $user = auth()->user();
+        $engine = app(ApprovalEngine::class);
+        // Three doors: the desk permission, the applicant themself (their bell
+        // deep-links here), or whoever the current stage is waiting on.
+        abort_unless($user?->can('hrm.overtimes.view')
+            || $engine->isOvertimeApplicant($user, $o)
+            || $engine->canApproveOvertime($user, $o)[0], 403);
         $daily = AttendanceDaily::query()->where('employee_id', $o->employee_id)->whereDate('duty_date', $o->overtime_date)->first();
         $sourceHours = $o->overtime_type === 'Overtime'
             ? (float) ($daily?->total_overtime_hours ?? 0)
@@ -228,12 +256,12 @@ final class RosterOvertimeController extends Controller
             'hours' => (float) $o->hours, 'source_attendance_hours' => $sourceHours,
             'reason' => $o->reason, 'status' => $o->status,
             'approver' => $o->approver?->name, 'approved_at' => $o->approved_at?->toIso8601String(),
-        ], 'canApprove' => (bool) auth()->user()?->can('hrm.overtimes.approve')]);
+        ], 'canApprove' => (bool) ($user?->can('hrm.overtimes.approve') || $engine->canApproveOvertime($user, $o)[0])]);
     }
 
     public function approve(Request $request, RosterOvertime $overtime): RedirectResponse
     {
-        abort_unless($request->user()?->can('hrm.overtimes.approve'), 403);
+        abort_unless($this->mayDecide($request, $overtime), 403);
         $data = $request->validate([
             'hours' => ['required', 'numeric', 'gt:0', 'max:24'],
             'comments' => ['nullable', 'string', 'max:1000'],
@@ -254,7 +282,7 @@ final class RosterOvertimeController extends Controller
 
     public function reject(Request $request, RosterOvertime $overtime): RedirectResponse
     {
-        abort_unless($request->user()?->can('hrm.overtimes.approve'), 403);
+        abort_unless($this->mayDecide($request, $overtime), 403);
         $data = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:1000']]);
         if ($denial = $this->stageDenial($request, $overtime)) {
             return back()->with('error', $denial);
@@ -271,6 +299,23 @@ final class RosterOvertimeController extends Controller
      *
      * @return ?string the denial message, or null when the user may decide
      */
+    /** The desk permission decides; otherwise stage membership does — never neither. */
+    private function mayDecide(Request $request, RosterOvertime $overtime): bool
+    {
+        if ($request->user()?->can('hrm.overtimes.approve')) {
+            return true;
+        }
+
+        return $this->chained()
+            && app(ApprovalEngine::class)->canApproveOvertime($request->user(), $overtime)[0];
+    }
+
+    /** Whether the overtime chain is configured: only then do web decisions walk it. */
+    private function chained(): bool
+    {
+        return app(ApprovalEngine::class)->steps(ApprovalChain::OVERTIME) !== null;
+    }
+
     private function stageDenial(Request $request, RosterOvertime $overtime): ?string
     {
         $engine = app(ApprovalEngine::class);

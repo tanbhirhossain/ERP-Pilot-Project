@@ -12,7 +12,7 @@ interface RosterOvertimeRepositoryInterface
 {
     public function paginate(DataTableQuery $dt): LengthAwarePaginator;
 
-    public function attendanceApprovalQueue(DataTableQuery $dt, string $kind): LengthAwarePaginator;
+    public function attendanceApprovalQueue(DataTableQuery $dt, string $kind, ?array $teamEmployeeIds = null, bool $supervisorStageOnly = false): LengthAwarePaginator;
 
     public function exportBuilder(DataTableQuery $dt): Builder;
 

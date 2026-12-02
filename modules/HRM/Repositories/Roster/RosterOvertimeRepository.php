@@ -31,9 +31,9 @@ class RosterOvertimeRepository implements RosterOvertimeRepositoryInterface
         return $q->paginate($dt->perPage, ['*'], 'page', $dt->page)->withQueryString();
     }
 
-    public function attendanceApprovalQueue(DataTableQuery $dt, string $kind): LengthAwarePaginator
+    public function attendanceApprovalQueue(DataTableQuery $dt, string $kind, ?array $teamEmployeeIds = null, bool $supervisorStageOnly = false): LengthAwarePaginator
     {
-        $q = $this->attendanceQueueQuery($kind);
+        $q = $this->attendanceQueueQuery($kind, $teamEmployeeIds, $supervisorStageOnly);
         $this->applyDataTable($q, $dt, $this->searchColumns(), $this->sortable(), $this->filters());
 
         return $q->paginate($dt->perPage, ['roster_overtimes.*'], 'page', $dt->page)->withQueryString();
@@ -45,9 +45,24 @@ class RosterOvertimeRepository implements RosterOvertimeRepositoryInterface
      * The list, the footer totals and the printable sheet all read attendance through this method,
      * so a filter added here can never apply to one of them and silently miss the others.
      */
-    public function attendanceQueueQuery(string $kind): Builder
+    public function attendanceQueueQuery(string $kind, ?array $teamEmployeeIds = null, bool $supervisorStageOnly = false): Builder
     {
         $q = $this->baseQuery()->where('roster_overtimes.status', 'Pending');
+
+        // A supervisor without the desk permission sees ONLY their own team
+        // (and, when the chain opens with a supervisor stage, only rows still
+        // sitting at it) — never the company-wide queue.
+        if ($teamEmployeeIds !== null) {
+            $q->whereIn('roster_overtimes.employee_id', $teamEmployeeIds);
+
+            if ($supervisorStageOnly) {
+                $q->whereNotExists(function ($wf): void {
+                    $wf->selectRaw('1')->from('overtime_request_workflows')
+                        ->whereColumn('overtime_request_workflows.overtime_id', 'roster_overtimes.id')
+                        ->where('overtime_request_workflows.current_stage', '>', 0);
+                });
+            }
+        }
 
         if ($kind === 'Overtime') {
             $q->where('roster_overtimes.overtime_type', 'Overtime')
