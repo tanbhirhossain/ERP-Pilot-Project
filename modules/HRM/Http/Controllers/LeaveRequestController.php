@@ -84,18 +84,19 @@ class LeaveRequestController extends Controller
     /** The approval desk: every pending application, oldest first. */
     public function approvals(Request $r): Response
     {
-        // Two doors in, like the OT desk: the desk permission opens the
-        // company-wide queue; a supervisor without it gets their team-scoped
-        // desk when team rows are actually waiting on them.
+        // Each desk sees its own stage only; everyone with no desk business
+        // at all gets 403. A viewer whose stage is currently empty simply sees
+        // an empty desk — never somebody else's rows.
         $user = $r->user();
         $engine = app(ApprovalEngine::class);
-        $desk = (bool) $user?->can('hrm.leaves.approve');
-        abort_unless($desk || ($user !== null && $engine->hasTeamLeaveQueue($user)), 403);
-        $queue = $desk ? $this->workspace->approvalQueue() : $this->workspace->approvalQueueFor($user);
+        abort_unless($user !== null && $engine->mayEnterDesk($user, ApprovalChain::LEAVE), 403);
+        $queue = $this->workspace->approvalQueueFor($user);
 
         return Inertia::render('HRM::Leave/Approvals', [
             'queue' => $queue,
-            'canApprove' => $desk ? (bool) $user?->can('hrm.leaves.approve') : $queue['total'] > 0,
+            // Every visible row waits on this viewer (the wildcard decides
+            // everything by definition). The engine re-checks every submit.
+            'canApprove' => $queue['total'] > 0,
         ]);
     }
 

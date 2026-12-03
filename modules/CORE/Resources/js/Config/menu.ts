@@ -4,7 +4,7 @@ import {
   SwatchBook, LayoutDashboard, ShieldCheck, Users, Shield, KeyRound, Palette, ScrollText, History, Calculator, Wallet, PiggyBank, Settings2, HardDrive, CalendarClock,
   Building2, Network, BadgeCent, Fingerprint, Link2, UserCog, Clock3, CalendarRange, CalendarCheck, FileClock, Layers, CalendarDays, RefreshCw, UsersRound, ArrowLeftRight, Timer, Tag, Plane, Bell, ClipboardList, UserCheck, RotateCcw,
   Handshake, Truck, Package, Warehouse, Boxes, Receipt, BookOpen, ShoppingCart, FileText, ClipboardCheck, CloudOff, Monitor, CreditCard, Landmark, BarChart3, Scale, TrendingUp, FileBarChart, HandCoins, BookMarked, ListTree, Undo2, FolderOpen, Archive,
-  UserRound, FileSpreadsheet
+  UserRound, FileSpreadsheet, Workflow
 } from 'lucide-vue-next';
 
 export interface SidebarItem {
@@ -121,6 +121,7 @@ export const sidebarMenu: SidebarItem[] = [
       { key: 'leave-approvals', label: 'Approvals', route: 'hrm.leaves.approvals', icon: ClipboardList, permission: 'hrm.leaves.approve' },
       { key: 'leave-balances', label: 'Balances', route: 'hrm.leaves.balances', icon: CalendarDays, permission: 'hrm.leaves.balance.view' },
       { key: 'leave-types', label: 'Types & Policy', route: 'hrm.leave-types.index', icon: Tag },
+      { key: 'approval-chains', label: 'Approval Chains', route: 'hrm.approval-chains.index', icon: Workflow, permission: 'hrm.approval-chains.view', keywords: 'approval steps, stages, flow' },
       { key: 'leave-year-end', label: 'Year-End (Carry/Encash)', route: 'hrm.leave-year-end.index', icon: CalendarRange, permission: 'hrm.leave-year-end.view' },
       { key: 'leave-reports', label: 'Leave Reports', route: 'hrm.leaves.reports', icon: BarChart3 },
       { key: 'hrm-reports', label: 'HR Reports', route: 'hrm.reports.index', icon: BarChart3, permission: 'hrm.reports.view' },

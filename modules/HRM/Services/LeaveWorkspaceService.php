@@ -4,6 +4,7 @@ namespace Modules\HRM\Services;
 
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Modules\HRM\Models\Approval\ApprovalChain;
 use Modules\HRM\Models\Employee\Employee;
 use Modules\HRM\Models\Leave\HrmLeaveBalance;
 use Modules\HRM\Models\Leave\LeaveApprovalAction;
@@ -19,6 +20,8 @@ use Modules\HRM\Models\Leave\LeaveTypeSetting;
  */
 final class LeaveWorkspaceService
 {
+    use \Modules\HRM\Support\Approval\AppliesDeskScope;
+
     public function __construct(private readonly LeaveBalanceService $balances) {}
 
     /**
@@ -243,9 +246,8 @@ final class LeaveWorkspaceService
     }
 
     /**
-     * The same desk through a supervisor's eyes: only THEIR team's rows that
-     * are actually waiting on them. Pending leaves are few, so the engine
-     * check runs per row instead of in SQL — exact, and still one query.
+     * The same desk through one viewer's eyes: only the rows waiting on
+     * THEM. SQL scopes the desk; the engine re-checks every visible row.
      */
     public function approvalQueueFor(\Modules\CORE\Models\User $user): array
     {
@@ -255,15 +257,17 @@ final class LeaveWorkspaceService
     private function buildQueue(?\Modules\CORE\Models\User $user): array
     {
         $engine = $user !== null ? app(ApprovalEngine::class) : null;
-        $team = $engine !== null ? $engine->teamEmployeeIds($user) : null;
+        $scope = $engine !== null ? $engine->deskScopeFor($user, ApprovalChain::LEAVE) : null;
 
         $rows = LeaveRequest::query()
             ->with(['employee:id,employee_id,full_name,first_name,last_name,department_id', 'employee.department:id,name', 'leaveType:id,name,code,color'])
             ->where('status', 'Pending')
-            ->when($team !== null, fn ($q) => $q->whereIn('employee_id', $team))
+            ->when($scope !== null && ! $scope->full, function ($q) use ($scope): void {
+                $this->applyDeskScope($q, $scope, 'leave_request_workflows', 'leave_request_id', 'leave_requests.id', 'leave_requests.employee_id');
+            })
             ->orderBy('from_date')
             ->get()
-            ->filter(fn (LeaveRequest $leave): bool => $engine === null || $engine->canApproveLeave($user, $leave)[0])
+            ->filter(fn (LeaveRequest $leave): bool => $engine === null || $scope->full || $engine->canApproveLeave($user, $leave)[0])
             ->map(function (LeaveRequest $leave): array {
                 $row = $this->requestRow($leave);
                 $row['waiting_days'] = $leave->created_at !== null ? (int) $leave->created_at->diffInDays(now()) : 0;

@@ -42,14 +42,13 @@ final class RosterOvertimeController extends Controller
 
     private function queue(Request $request, string $kind): Response
     {
-        // Two doors in: the desk permission opens the company-wide queue; a
-        // supervisor without it gets their team-scoped desk when (and only when)
-        // team rows are actually waiting on them. Everyone else gets 403.
+        // Each desk sees its own stage only; everyone with no desk business
+        // at all gets 403. A viewer whose stage is currently empty simply sees
+        // an empty desk — never somebody else's rows.
         $user = $request->user();
         $engine = app(ApprovalEngine::class);
-        $desk = (bool) $user?->can('hrm.overtimes.view');
-        $team = $desk ? null : $engine->teamEmployeeIds($user);
-        abort_unless($desk || ($user !== null && $engine->hasTeamOvertimeQueue($user, $kind)), 403);
+        abort_unless($user !== null && $engine->mayEnterDesk($user, ApprovalChain::OVERTIME), 403);
+        $scope = $engine->deskScopeFor($user, ApprovalChain::OVERTIME);
 
         // Freshness net on entry: the attendance pipeline already creates OT/ED rows at
         // daily-save time (3x/day), so this only has to catch days saved outside it.
@@ -62,11 +61,11 @@ final class RosterOvertimeController extends Controller
             ['id', 'overtime_date', 'hours', 'created_at'],
             ['employee_id', 'department_id', 'designation_id', 'date_from', 'date_to'],
         );
-        $page = $this->service->attendanceApprovalQueue($dt, $kind, $team);
-        if ($team !== null) {
-            // Belt and braces: SQL already scoped team + supervisor stage, but
-            // the engine has the final word on every visible row, so a
-            // supervisor can never even SEE a row they may not decide.
+        $page = $this->service->attendanceApprovalQueue($dt, $kind, $scope);
+        if (! $scope->full) {
+            // Belt and braces: SQL already scoped the desk, but the engine has
+            // the final word on every visible row, so a viewer can never even
+            // SEE a row they may not decide.
             $page->setCollection($page->getCollection()->filter(
                 fn (RosterOvertime $row): bool => $engine->canApproveOvertime($user, $row)[0]
             )->values());
@@ -105,17 +104,18 @@ final class RosterOvertimeController extends Controller
             'queueRoute' => $isExtra ? 'hrm.extra-duty.index' : 'hrm.overtimes.index',
             'kind' => $kind,
             // Footer totals cover the whole filtered set, not the 25 rows on screen.
-            'totals' => $this->service->queueTotals($dt, $kind, $team),
+            'totals' => $this->service->queueTotals($dt, $kind, $scope),
             // The printable sheet is a document: every row of the current view, with the company
             // letterhead the operator would otherwise retype into Word.
             'sheet' => [
-                'rows' => $this->service->printableSheet($dt, $kind, 2000, $team),
+                'rows' => $this->service->printableSheet($dt, $kind, 2000, $scope),
                 'company' => $this->letterhead(),
                 'filters' => $this->filterSummary($dt),
             ],
-            'canApprove' => $team !== null
-                ? $page->getCollection()->isNotEmpty()
-                : (bool) (auth()->user()?->can('hrm.overtimes.approve')),
+            // Every visible row waits on this viewer (the wildcard decides
+            // everything by definition), so buttons show exactly when the
+            // desk is non-empty. The engine still re-checks every submit.
+            'canApprove' => $page->getCollection()->isNotEmpty(),
             'filterDefs' => [
                 // One control, two filter keys: a date range is a single question.
                 ['key' => 'date_range', 'label' => 'Date range', 'kind' => 'daterange', 'fromKey' => 'date_from', 'toKey' => 'date_to'],

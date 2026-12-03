@@ -3,11 +3,14 @@
 /**
  * The supervisors' own desks: stage membership authorizes.
  *
- * A mapped supervisor WITHOUT any desk permission (the Monica pattern) can
- * still open a team-scoped desk and decide exactly the rows waiting on them —
- * on web, exactly like the API always allowed. The applicant can open their
- * own record (their bell deep-links there). Everyone else still gets 403,
- * and the desk permission holders keep the company-wide view.
+ * Each desk sees its own stage only — on web, exactly like the API always
+ * allowed. A mapped supervisor WITHOUT any desk permission (the Monica
+ * pattern) still opens a team-scoped desk and decides exactly the rows
+ * waiting on them. The applicant can open their own record (their bell
+ * deep-links there). A stage that resolves to nobody (an unmapped applicant,
+ * a role nobody holds) stays visible to the desk holders instead of
+ * deadlocking. Only the wildcard holder keeps the company-wide view, and
+ * everyone with no desk business at all still gets 403.
  */
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -127,9 +130,10 @@ test('a supervisor opens a team-scoped overtime desk, nobody elses rows', functi
     // A stranger with nothing waiting on them is still refused.
     $this->actingAs($this->stranger)->get('/hrm/overtimes')->assertForbidden();
 
-    // The desk permission still opens the company-wide view.
+    // The desk permission opens the desk — but even the desk sees only its
+    // own share: the unmapped outsider (fallback), never the supervisor's row.
     $this->actingAs($this->desk)->get('/hrm/overtimes')
-        ->assertOk()->assertSee('SD-M1')->assertSee('SD-X1');
+        ->assertOk()->assertSee('SD-X1')->assertDontSee('SD-M1');
 });
 
 test('a supervisor decides their teams overtime and is refused the rest', function (): void {
@@ -177,6 +181,67 @@ test('a supervisor opens a team-scoped leave desk and walks the first stage', fu
     // The applicant reads their own application (bell deep-link), permission-free.
     $this->actingAs($this->member)->get("/hrm/leaves/{$leave->id}")->assertOk();
 
-    // After the walk moved on, the supervisor's desk is empty — and closed.
-    $this->actingAs($this->boss)->get('/hrm/leaves/approvals')->assertForbidden();
+    // After the walk moved on, the supervisor's desk is simply empty —
+    // never somebody else's rows.
+    $this->actingAs($this->boss)->get('/hrm/leaves/approvals')->assertOk()->assertDontSee('SD-M1');
+});
+
+test('each overtime desk sees its own stage as the walk moves on', function (): void {
+    $hr = User::create(['name' => 'sd-hr@example.com', 'email' => 'sd-hr@example.com', 'password' => Hash::make('secret123'), 'email_verified_at' => now()]);
+    $hr->assignRole('HR Admin');
+    $dgm = User::create(['name' => 'sd-dgm@example.com', 'email' => 'sd-dgm@example.com', 'password' => Hash::make('secret123'), 'email_verified_at' => now()]);
+    $dgm->assignRole('DGM HR Admin');
+
+    sdDaily('SD-M1', $this->wed);
+    app(RosterOvertimeService::class)->syncFromAttendance('Overtime', $this->wed, $this->wed);
+    $row = DB::table('roster_overtimes')->where('employee_id', 'SD-M1')->firstOrFail();
+
+    // Stage 0: the supervisor's eyes only.
+    $this->actingAs($this->boss)->get('/hrm/overtimes')->assertOk()->assertSee('SD-M1');
+    $this->actingAs($hr)->get('/hrm/overtimes')->assertOk()->assertDontSee('SD-M1');
+    $this->actingAs($dgm)->get('/hrm/overtimes')->assertOk()->assertDontSee('SD-M1');
+
+    // The supervisor approves: the row moves to HR's desk and leaves the supervisor's.
+    $this->actingAs($this->boss)->post("/hrm/overtimes/{$row->id}/approve", ['hours' => 2.5])->assertSessionHasNoErrors();
+    $this->actingAs($hr)->get('/hrm/overtimes')->assertOk()->assertSee('SD-M1');
+    $this->actingAs($this->boss)->get('/hrm/overtimes')->assertOk()->assertDontSee('SD-M1');
+
+    // HR approves: the row moves to the DGM's desk.
+    $this->actingAs($hr)->post("/hrm/overtimes/{$row->id}/approve", ['hours' => 2.5])->assertSessionHasNoErrors();
+    $this->actingAs($dgm)->get('/hrm/overtimes')->assertOk()->assertSee('SD-M1');
+    $this->actingAs($hr)->get('/hrm/overtimes')->assertOk()->assertDontSee('SD-M1');
+});
+
+test('the wildcard holder keeps the company-wide view', function (): void {
+    Permission::firstOrCreate(['name' => '*', 'guard_name' => 'web']);
+    $this->desk->givePermissionTo('*');
+
+    sdDaily('SD-M1', $this->wed);
+    sdDaily('SD-X1', $this->wed);
+    app(RosterOvertimeService::class)->syncFromAttendance('Overtime', $this->wed, $this->wed);
+
+    $this->actingAs($this->desk)->get('/hrm/overtimes')
+        ->assertOk()->assertSee('SD-M1')->assertSee('SD-X1');
+});
+
+test('an ended reporting line resolves to nobody — the desk inherits the row', function (): void {
+    sdDaily('SD-M1', $this->wed);
+    app(RosterOvertimeService::class)->syncFromAttendance('Overtime', $this->wed, $this->wed);
+    DB::table('employee_supervisors')->where('employee_id', 'SD-M1')->update(['is_active' => false]);
+
+    // The ex-supervisor has no desk business left.
+    $this->actingAs($this->boss)->get('/hrm/overtimes')->assertForbidden();
+
+    // The fallback keeps the row moving: the desk holders see it.
+    $this->actingAs($this->desk)->get('/hrm/overtimes')->assertOk()->assertSee('SD-M1');
+});
+
+test('an unmapped leave stays on the desks queue, never the supervisors', function (): void {
+    sdApplyLeave($this, 'SD-M1');
+    sdApplyLeave($this, 'SD-X1');
+
+    $this->actingAs($this->boss)->get('/hrm/leaves/approvals')
+        ->assertOk()->assertSee('SD-M1')->assertDontSee('SD-X1');
+    $this->actingAs($this->desk)->get('/hrm/leaves/approvals')
+        ->assertOk()->assertSee('SD-X1')->assertDontSee('SD-M1');
 });

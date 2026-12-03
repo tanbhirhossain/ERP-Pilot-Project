@@ -6,16 +6,16 @@ use App\Http\Controllers\Controller;
 use Modules\CORE\Support\Api\ApiEndpoint;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Modules\HRM\Database\Seeders\ApprovalChainSeeder;
 use Modules\HRM\Interfaces\Approval\ApprovalChainRepositoryInterface;
 use Modules\HRM\Support\Api\ApiResponse;
+use Modules\HRM\Support\Approval\ChainStepValidator;
 
 /**
  * Chain admin API (Phase 2): read + reorder the dynamic approval chains.
  *
- * The future web flow-builder will sit on these endpoints; until then HR
- * drives them directly.
+ * The web flow-builder (hrm/approval-chains) shares the steps contract
+ * through ChainStepValidator; both editors validate identically.
  *
  * GET /api/v1/admin/chains            both chains with steps
  * GET /api/v1/admin/chains/{key}      one chain (key: leave|overtime)
@@ -87,24 +87,16 @@ class ChainAdminApiController extends Controller
             return ApiResponse::error('Approval chain not found.', 404);
         }
 
-        $data = $request->validate([
-            'name' => ['nullable', 'string', 'max:150'],
-            'is_active' => ['nullable', 'boolean'],
-            'steps' => ['required', 'array', 'min:1', 'max:10'],
-            'steps.*.stage_key' => ['required', Rule::in($this->chains->stageKeys())],
-            'steps.*.stage_label' => ['required', 'string', 'max:100'],
-            'steps.*.resolver' => ['required', Rule::in($this->chains->resolvers())],
-            'steps.*.role_name' => ['nullable', 'string', 'max:100', 'exists:roles,name'],
-        ]);
+        $data = $request->validate(array_merge(
+            [
+                'name' => ['nullable', 'string', 'max:150'],
+                'is_active' => ['nullable', 'boolean'],
+            ],
+            ChainStepValidator::rules($this->chains),
+        ));
 
-        foreach ($data['steps'] as $i => $step) {
-            if ($step['resolver'] === 'role' && empty($step['role_name'])) {
-                return ApiResponse::error("Step ".($i + 1).": a role resolver needs role_name.", 422);
-            }
-
-            if ($step['resolver'] === 'supervisor' && ! empty($step['role_name'])) {
-                return ApiResponse::error("Step ".($i + 1).": a supervisor resolver takes no role_name.", 422);
-            }
+        if ($refusal = ChainStepValidator::checkSteps($data['steps'])) {
+            return ApiResponse::error($refusal, 422);
         }
 
         $chain = $this->chains->replaceSteps(

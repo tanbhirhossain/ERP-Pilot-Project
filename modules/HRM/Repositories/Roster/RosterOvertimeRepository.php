@@ -9,9 +9,12 @@ use Modules\CORE\Repositories\Concerns\BuildsDatatableQueries;
 use Modules\CORE\Support\DataTableQuery;
 use Modules\HRM\Interfaces\Roster\RosterOvertimeRepositoryInterface;
 use Modules\HRM\Models\Roster\RosterOvertime;
+use Modules\HRM\Support\Approval\AppliesDeskScope;
+use Modules\HRM\Support\Approval\DeskScope;
 
 class RosterOvertimeRepository implements RosterOvertimeRepositoryInterface
 {
+    use AppliesDeskScope;
     use BuildsDatatableQueries;
 
     public function paginate(DataTableQuery $dt): LengthAwarePaginator
@@ -31,9 +34,9 @@ class RosterOvertimeRepository implements RosterOvertimeRepositoryInterface
         return $q->paginate($dt->perPage, ['*'], 'page', $dt->page)->withQueryString();
     }
 
-    public function attendanceApprovalQueue(DataTableQuery $dt, string $kind, ?array $teamEmployeeIds = null, bool $supervisorStageOnly = false): LengthAwarePaginator
+    public function attendanceApprovalQueue(DataTableQuery $dt, string $kind, ?DeskScope $scope = null): LengthAwarePaginator
     {
-        $q = $this->attendanceQueueQuery($kind, $teamEmployeeIds, $supervisorStageOnly);
+        $q = $this->attendanceQueueQuery($kind, $scope);
         $this->applyDataTable($q, $dt, $this->searchColumns(), $this->sortable(), $this->filters());
 
         return $q->paginate($dt->perPage, ['roster_overtimes.*'], 'page', $dt->page)->withQueryString();
@@ -45,23 +48,14 @@ class RosterOvertimeRepository implements RosterOvertimeRepositoryInterface
      * The list, the footer totals and the printable sheet all read attendance through this method,
      * so a filter added here can never apply to one of them and silently miss the others.
      */
-    public function attendanceQueueQuery(string $kind, ?array $teamEmployeeIds = null, bool $supervisorStageOnly = false): Builder
+    public function attendanceQueueQuery(string $kind, ?DeskScope $scope = null): Builder
     {
         $q = $this->baseQuery()->where('roster_overtimes.status', 'Pending');
 
-        // A supervisor without the desk permission sees ONLY their own team
-        // (and, when the chain opens with a supervisor stage, only rows still
-        // sitting at it) — never the company-wide queue.
-        if ($teamEmployeeIds !== null) {
-            $q->whereIn('roster_overtimes.employee_id', $teamEmployeeIds);
-
-            if ($supervisorStageOnly) {
-                $q->whereNotExists(function ($wf): void {
-                    $wf->selectRaw('1')->from('overtime_request_workflows')
-                        ->whereColumn('overtime_request_workflows.overtime_id', 'roster_overtimes.id')
-                        ->where('overtime_request_workflows.current_stage', '>', 0);
-                });
-            }
+        // Each desk sees its own stage only (null scope keeps the legacy
+        // company-wide queue for non-desk callers like exports).
+        if ($scope !== null) {
+            $this->applyDeskScope($q, $scope, 'overtime_request_workflows', 'overtime_id', 'roster_overtimes.id', 'roster_overtimes.employee_id');
         }
 
         if ($kind === 'Overtime') {

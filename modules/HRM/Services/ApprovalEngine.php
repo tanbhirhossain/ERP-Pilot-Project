@@ -17,6 +17,7 @@ use Modules\HRM\Models\Leave\LeaveRequest;
 use Modules\HRM\Models\Leave\LeaveRequestWorkflow;
 use Modules\HRM\Notifications\ApprovalNotification;
 use Modules\HRM\Support\Api\OvertimeSource;
+use Modules\HRM\Support\Approval\DeskScope;
 
 /**
  * Dynamic approval engine for Leave + Overtime/Extra-Duty (Phase 2).
@@ -77,6 +78,7 @@ class ApprovalEngine
         // a "stage" that resolves to user 0 — nobody — instead of falling back to
         // the desk. Only positive ids are supervisors.
         return EmployeeSupervisor::where('employee_id', $employeeCode)
+            ->where('is_active', true)
             ->whereNotNull('supervisor_id')
             ->pluck('supervisor_id')
             ->map(fn ($id): int => (int) $id)
@@ -128,11 +130,12 @@ class ApprovalEngine
     }
 
     /**
-     * Desk access for supervisors WITHOUT the desk permission.
+     * Desk access: stage membership authorizes.
      *
-     * Stage membership authorizes: a supervisor who has team rows waiting on
-     * them may open a team-scoped desk and decide exactly those rows. The desk
-     * permission holders keep the company-wide view; everyone else gets 403.
+     * Each desk sees its own stage only — a supervisor sees their team at
+     * supervisor positions, a role holder sees rows at their role's
+     * positions, and only the wildcard holder keeps the company-wide view.
+     * Everyone with no desk business at all gets 403.
      */
 
     /** Employee codes whose ACTIVE mapping names this user as supervisor. @return list<string> */
@@ -143,62 +146,101 @@ class ApprovalEngine
             ->pluck('employee_id')->unique()->values()->all();
     }
 
-    /** Whether the chain opens with a supervisor-resolver stage (both stock chains do). */
-    public function supervisorStageFirst(string $chainKey): bool
+    /**
+     * Whose desk sees which rows: each desk sees its own stage only.
+     *
+     * The wildcard holder sees everything; a supervisor sees their team's
+     * rows at supervisor positions; a role holder sees rows at positions
+     * whose role they carry; and stages resolving to nobody (unmapped
+     * applicant, a role nobody holds, a removed position) stay visible to
+     * the desk holders, so a misconfigured chain degrades to a desk queue,
+     * never a black hole. With no active chain the legacy rule returns.
+     */
+    public function deskScopeFor(User $user, string $chainKey): DeskScope
     {
+        $approvePerm = $chainKey === ApprovalChain::OVERTIME ? 'hrm.overtimes.approve' : 'hrm.leaves.approve';
+
+        if ($this->isWildcard($user)) {
+            return new DeskScope(true, true, false, 0, [], [], [], []);
+        }
+
         $steps = $this->steps($chainKey);
+        $mine = $user->getRoleNames()->all();
+        $sup = [];
+        $role = [];
+        $empty = [];
 
-        return $steps !== null && ($steps[0]['resolver'] ?? '') === 'supervisor';
-    }
+        foreach ($steps ?? [] as $i => $step) {
+            if (($step['resolver'] ?? '') === 'supervisor') {
+                $sup[] = $i;
 
-    /** Any Pending team row of this kind still sitting at the supervisor stage? */
-    public function hasTeamOvertimeQueue(User $user, string $kind): bool
-    {
-        $team = $this->teamEmployeeIds($user);
+                continue;
+            }
 
-        if ($team === []) {
-            return false;
+            if (($step['resolver'] ?? '') !== 'role') {
+                continue;
+            }
+
+            $name = $step['role_name'] ?? null;
+
+            if ($name !== null && $name !== '' && in_array($name, $mine, true)) {
+                $role[] = $i;
+            } elseif ($name === null || $name === '' || ! User::role($name)->exists()) {
+                // A role step nobody can decide falls back to the desk.
+                $empty[] = $i;
+            }
         }
 
-        $q = DB::table('roster_overtimes')->where('status', 'Pending')->whereIn('employee_id', $team);
+        return new DeskScope(
+            false,
+            $user->can($approvePerm),
+            $steps === null,
+            count($steps ?? []),
+            $sup,
+            $role,
+            $empty,
+            $this->teamEmployeeIds($user),
+        );
+    }
 
-        if ($kind === 'Overtime') {
-            $q->where('overtime_type', 'Overtime');
+    /**
+     * May this user open the desk at all? Entry is cheap and permissive — a
+     * desk with nothing waiting simply renders empty — while the scope above
+     * decides what (if anything) each viewer actually sees.
+     */
+    public function mayEnterDesk(User $user, string $chainKey): bool
+    {
+        if ($this->isWildcard($user)) {
+            return true;
+        }
+
+        if ($chainKey === ApprovalChain::OVERTIME) {
+            $viewPerm = 'hrm.overtimes.view';
+            $approvePerm = 'hrm.overtimes.approve';
         } else {
-            $q->whereIn('overtime_type', ['Extra Duty', 'Holiday Duty']);
+            $viewPerm = 'hrm.leaves.view';
+            $approvePerm = 'hrm.leaves.approve';
         }
 
-        if ($this->supervisorStageFirst(ApprovalChain::OVERTIME)) {
-            $q->whereNotExists(function ($wf): void {
-                $wf->selectRaw('1')->from('overtime_request_workflows')
-                    ->whereColumn('overtime_request_workflows.overtime_id', 'roster_overtimes.id')
-                    ->where('overtime_request_workflows.current_stage', '>', 0);
-            });
+        if ($user->can($viewPerm) || $user->can($approvePerm)) {
+            return true;
         }
 
-        return $q->exists();
-    }
-
-    /** Any Pending team leave still sitting at the supervisor stage? */
-    public function hasTeamLeaveQueue(User $user): bool
-    {
-        $team = $this->teamEmployeeIds($user);
-
-        if ($team === []) {
-            return false;
+        if ($this->teamEmployeeIds($user) !== []) {
+            return true;
         }
 
-        $q = DB::table('leave_requests')->where('status', 'Pending')->whereIn('employee_id', $team);
+        $chainRoles = [];
 
-        if ($this->supervisorStageFirst(ApprovalChain::LEAVE)) {
-            $q->whereNotExists(function ($wf): void {
-                $wf->selectRaw('1')->from('leave_request_workflows')
-                    ->whereColumn('leave_request_workflows.leave_request_id', 'leave_requests.id')
-                    ->where('leave_request_workflows.current_stage', '>', 0);
-            });
+        foreach ($this->steps($chainKey) ?? [] as $step) {
+            if (($step['resolver'] ?? '') === 'role' && ! empty($step['role_name'])) {
+                $chainRoles[] = $step['role_name'];
+            }
         }
 
-        return $q->exists();
+        $mine = $user->getRoleNames()->all();
+
+        return array_intersect($mine, $chainRoles) !== [];
     }
 
     /** Bell deep-links must open for the applicant too, not just the desks. */

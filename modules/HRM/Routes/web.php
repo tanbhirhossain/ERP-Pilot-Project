@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Modules\HRM\Http\Controllers\ApprovalChainController;
 use Modules\HRM\Http\Controllers\AttendanceDailyController;
 use Modules\HRM\Http\Controllers\AttendanceDebugController;
 use Modules\HRM\Http\Controllers\AttendanceFixController;
@@ -150,6 +151,8 @@ Route::middleware(['web', 'auth'])->prefix('hrm')->name('hrm.')->group(function 
     Route::get('leaves/requests', [LeaveRequestController::class, 'requests'])->middleware(PermissionMiddleware::class.':hrm.leaves.view')->name('leaves.requests');
     Route::get('leaves/reports', [LeaveRequestController::class, 'reports'])->middleware(PermissionMiddleware::class.':hrm.leaves.view')->name('leaves.reports');
     Route::get('leaves/approvals', [LeaveRequestController::class, 'approvals'])->name('leaves.approvals');
+    Route::get('approval-chains', [ApprovalChainController::class, 'index'])->name('approval-chains.index');
+    Route::put('approval-chains/{key}', [ApprovalChainController::class, 'update'])->middleware(PermissionMiddleware::class.':hrm.approval-chains.manage')->name('approval-chains.update');
     Route::get('leaves', [LeaveRequestController::class, 'index'])->middleware(PermissionMiddleware::class.':hrm.leaves.view')->name('leaves.index');
     Route::get('leaves/create', [LeaveRequestController::class, 'create'])->middleware(PermissionMiddleware::class.':hrm.leaves.view')->name('leaves.create');
     Route::post('leaves', [LeaveRequestController::class, 'store'])->middleware(PermissionMiddleware::class.':hrm.leaves.manage')->name('leaves.store');
