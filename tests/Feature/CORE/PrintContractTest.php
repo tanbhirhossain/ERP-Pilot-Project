@@ -232,7 +232,10 @@ test('the scanner is looking at the application it claims to describe', function
     // policy, year-end, reports) instead of ten small pages. Eight net new files under
     // Pages/Leave: ModuleNav, Desk, Requests, Approvals, Apply, Balances, Types, TypeForm, YearEnd,
     // EncashPreview, Reports — eleven written, of which three replace pages kept in place (Show).
-    expect($files)->toHaveCount(460, 'the .vue census moved; if pages were added or removed, re-measure rather than guess')
+    // 462 since the OT/ED consolidation plus the chain flow-builder: the shared
+    // `HRM/Components/OvertimeQueue.vue` (both desks render through it) and the
+    // new `HRM::ApprovalChains/Index` page. Neither prints anything new.
+    expect($files)->toHaveCount(462, 'the .vue census moved; if pages were added or removed, re-measure rather than guess')
         ->and($files)->toContain(PC_LAYOUT);
 
     $withStyle = array_filter($files, static fn (string $path): bool => pcStyleBlocks(pcRead($path)) !== []);
@@ -375,7 +378,10 @@ test('every page prints through the engine, and nothing calls window.print() dir
     // 31 since P18: three leave surfaces print — the application slip (one person's record, signed by
     // the approver), the balance register (an HR working paper) and the annual leave report (an
     // appendix to the year's HR review). All three are read off paper in meetings, not off a screen.
-    expect($callers)->toHaveCount(31, 'the set of pages that print through the engine changed; re-measure and say why');
+    // 30 since the OT/ED consolidation: the two desks' printDocument() calls now
+    // live in the one shared `OvertimeQueue.vue` instead of two Index pages.
+    // Same signed report, one caller instead of two.
+    expect($callers)->toHaveCount(30, 'the set of pages that print through the engine changed; re-measure and say why');
 
     // With DataTable migrated, nothing in the component tree calls the browser directly any more.
     foreach (pcVueFiles() as $path) {
@@ -485,5 +491,8 @@ test('one page marks at most one print region', function () {
     // 16 since P16: the department breakdown marks its cost-centre table, so the tabs, the figure
     // strip and the chart stay off the sheet — what is signed is the schedule, not the desk that
     // produced it.
-    expect($marked)->toHaveCount(16, 'the set of pages that mark a print region changed; re-measure and say why');
+    // 15 since the OT/ED consolidation: the two desks' print regions merged into
+    // the one region the shared `OvertimeQueue.vue` marks (it still strips the
+    // table marker for the duration of the print, as before).
+    expect($marked)->toHaveCount(15, 'the set of pages that mark a print region changed; re-measure and say why');
 });

@@ -48,9 +48,10 @@ const ND_BASELINE_CALLS = 44;
 /** Files that have been migrated and must never grow a native dialog again. */
 const ND_MIGRATED = [
     'modules/HRM/Resources/js/Pages/Regularizations/Index.vue',
-    'modules/HRM/Resources/js/Pages/Overtimes/Index.vue',
+    // The OT and ED desks consolidated into one shared component (their Index
+    // pages are thin wrappers now), so the pin follows the dialogs there.
+    'modules/HRM/Resources/js/Components/OvertimeQueue.vue',
     'modules/HRM/Resources/js/Pages/Probations/Index.vue',
-    'modules/HRM/Resources/js/Pages/ExtraDuty/Index.vue',
     'modules/HRM/Resources/js/Pages/Attendance/Fix/Index.vue',
     'modules/PAYROLL/Resources/js/Pages/Loans/Index.vue',
     'modules/PAYROLL/Resources/js/Pages/Finance/SheetFinance.vue',
