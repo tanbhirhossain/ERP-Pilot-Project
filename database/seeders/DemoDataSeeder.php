@@ -229,6 +229,16 @@ class DemoDataSeeder extends Seeder
         $this->customer = Partner::query()->where('type', 'customer')->orderBy('id')->firstOrFail();
     }
 
+    /**
+     * The bank the demo pays through. Non-cash payments refuse to post without an active
+     * bank linked to a ledger account, and the base seed provides exactly that — so the
+     * demo pays through the first one rather than inventing its own till.
+     */
+    private function demoBank(): Bank
+    {
+        return Bank::active()->whereNotNull('account_id')->orderBy('id')->firstOrFail();
+    }
+
     private function date(int $day): string
     {
         return sprintf('%d-%02d-%02d', self::PAY_YEAR, self::PAY_MONTH, $day);
@@ -551,6 +561,7 @@ class DemoDataSeeder extends Seeder
         $purchaseOrders = app(PurchaseOrderService::class);
         $receipts = app(GoodsReceiptService::class);
         $bills = app(VendorBillService::class);
+        $bankId = $this->demoBank()->id;
 
         foreach ([0, 1] as $batch) {
             $items = [];
@@ -618,6 +629,7 @@ class DemoDataSeeder extends Seeder
                 'amount' => round((float) $bill->total_amount * 0.6, 2),
                 'payment_date' => $this->date(15 + $batch),
                 'method' => 'bank',
+                'bank_id' => $bankId,
                 'reference_no' => 'DEMO-PAY-'.($batch + 1),
             ]);
         }
@@ -773,6 +785,7 @@ class DemoDataSeeder extends Seeder
                     'amount' => round((float) $invoice->total_amount * $ratio, 2),
                     'payment_date' => $this->date(14 + $sequence),
                     'method' => $sequence === 0 ? 'cash' : 'bank',
+                    'bank_id' => $sequence === 0 ? null : $this->demoBank()->id,
                     'reference_no' => 'DEMO-RCPT-'.($sequence + 1),
                 ]);
             }

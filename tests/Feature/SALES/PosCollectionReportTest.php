@@ -24,6 +24,8 @@
  */
 
 use Database\Seeders\DatabaseSeeder;
+use Modules\ACCOUNTS\Models\Account;
+use Modules\ACCOUNTS\Models\Bank;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\CORE\Database\Seeders\SuperAdminSeeder;
 use Modules\CORE\Models\User;
@@ -134,6 +136,22 @@ function pcrSell(PosService $pos, PosSession $session, Product $product, float $
     ));
 }
 
+/** An active till bank with its own GL account (card sales refuse to ring up without one). */
+function pcrBank(): Bank
+{
+    $accountId = Account::firstOrCreate(['code' => '100297'], [
+        'name' => 'PCR Test Bank', 'account_type' => 'asset', 'nature' => 'debit',
+        'level' => 1, 'is_group' => false, 'is_posting' => true, 'is_active' => true,
+        'currency' => 'BDT', 'opening_balance' => 0,
+    ])->id;
+
+    return Bank::create([
+        'name' => 'PCR Bank', 'code' => 'PCR-B1', 'bank_name' => 'PCR Bank',
+        'account_no' => '100PCR1', 'account_id' => $accountId,
+        'is_active' => true,
+    ]);
+}
+
 function pcrCustomer(string $name = 'PCR Debtor'): Partner
 {
     return Partner::create([
@@ -160,9 +178,11 @@ function pcrDay(): array
     $a = pcrCashier('PCR Cashier A', 'pcr.a@example.com');
     $b = pcrCashier('PCR Cashier B', 'pcr.b@example.com');
 
+    $bank = pcrBank();
+
     $sessionA = pcrOpen($pos, $warehouse->id, $a, 1000.00);
     pcrSell($pos, $sessionA, $product, 5, 100.00);                                      // cash 500
-    pcrSell($pos, $sessionA, $product, 3, 100.00, ['paymentMethod' => 'card']);          // card 300
+    pcrSell($pos, $sessionA, $product, 3, 100.00, ['paymentMethod' => 'card', 'bankId' => $bank->id]); // card 300
     pcrSell($pos, $sessionA, $product, 2, 100.00, [                                      // credit 200
         'paymentMethod' => 'due', 'customerId' => $debtor->id, 'customerName' => $debtor->name,
     ]);

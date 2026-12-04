@@ -8,13 +8,15 @@ import StatusBadge from '@core/Components/StatusBadge.vue';
 import { formatCurrency, formatDate } from '@core/Utils/format';
 import { FileText } from 'lucide-vue-next';
 import StaticTable from '@core/Components/StaticTable.vue';
+import { confirmDialog } from '@core/Composables/useConfirm';
 import { computed, ref } from 'vue';
 const props = defineProps<{ receipt: GoodsReceipt; canManage: boolean; canPost: boolean; canVoid: boolean }>();
 const page = usePage() as any;
 const flashError = computed(() => page.props.flash?.error);
 const posting = ref(false);
-function confirmReceipt() {
-  if (posting.value || !window.confirm('Confirm receipt? This posts stock IN and the GRNI accrual.')) return;
+async function confirmReceipt() {
+  if (posting.value) return;
+  if (!await confirmDialog({ title: 'Confirm receipt?', description: 'This posts stock IN and the GRNI accrual.' })) return;
   router.post(route('purchase.receipts.post', props.receipt.id), {}, {
     onStart: () => { posting.value = true; }, onFinish: () => { posting.value = false; },
   });

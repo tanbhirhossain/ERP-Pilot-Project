@@ -56,6 +56,11 @@ const ND_MIGRATED = [
     'modules/PAYROLL/Resources/js/Pages/Loans/Index.vue',
     'modules/PAYROLL/Resources/js/Pages/Finance/SheetFinance.vue',
     'modules/PAYROLL/Resources/js/Pages/ProvidentFund/Index.vue',
+    // Two regressions caught Dec-26: both grew a native confirm() after the 44 pin (the
+    // depreciation catch-up and the GRN confirm), and both were migrated to confirmDialog()
+    // instead of raising the baseline — the ratchet only falls.
+    'modules/ACCOUNTS/Resources/js/Pages/Assets/Depreciation.vue',
+    'modules/PURCHASE/Resources/js/Pages/Receipts/Show.vue',
 ];
 
 /**

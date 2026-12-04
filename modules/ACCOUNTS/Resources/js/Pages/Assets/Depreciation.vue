@@ -8,6 +8,7 @@ import AdminLayout from '@core/Layouts/AdminLayout.vue';
 import PageHeader from '@core/Components/PageHeader.vue';
 import { formatCurrency } from '@core/Utils/format';
 import { useLocale } from '@core/Composables/useLocale';
+import { confirmDialog } from '@core/Composables/useConfirm';
 import type { DepreciationPreviewRow, DepreciationRun } from '@accounts/types';
 
 const props = defineProps<{
@@ -26,8 +27,8 @@ const run = useForm({ period: props.month });
 function submitRun() { run.post(route('accounts.assets.depreciation.run')); }
 
 const catchUp = useForm({ period: props.month });
-function submitCatchUp() {
-    if (!confirm(`Run every outstanding month through ${catchUp.period}? Each month posts its own journal.`)) return;
+async function submitCatchUp() {
+    if (!await confirmDialog({ title: `Run every outstanding month through ${catchUp.period}?`, description: 'Each month posts its own journal.' })) return;
     catchUp.post(route('accounts.assets.depreciation.catch-up'));
 }
 

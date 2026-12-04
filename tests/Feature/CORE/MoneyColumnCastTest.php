@@ -242,7 +242,12 @@ test('the model scan recurses into subdirectories and finds the models it should
     // records which external subject may sign in as whom, and a "quota" or "credit limit" column added to
     // it later would be the kind of thing that silently stops being poisha-canonical because nobody wrote a
     // cast for a model nobody thought about.
-    expect($models)->toHaveCount(181)
+    // 189 since Dec-26: the approval-chain pack (`ApprovalChain`, `ApprovalChainStep`,
+    // `OvertimeApprovalAction`, `OvertimeRequestWorkflow`) plus certificates, tasks, notices and
+    // device tokens join the scan — nine model files, eight live tables. The second
+    // `CertificateRequest` (the Models\ root one) owns no live table, so the census counts it zero
+    // times. None of the eight owns a money column, so the money census below does not move with them.
+    expect($models)->toHaveCount(189)
         ->and($models)->toHaveKey('sales_invoices')
         ->and($models)->toHaveKey('acc_journals')
         ->and($models['sales_invoices']['class'])->toBe('Invoice');
@@ -275,7 +280,10 @@ test('the classifier actually finds money columns to judge', function () {
     // 264 since P12: `pf_withdrawals.requested_amount` and `pf_withdrawals.approved_amount`. The
     // accrued ledger rows reuse `pf_ledgers.amount`, which the census already counts, so a fund
     // month adds liability rows without inventing new money columns.
-    expect($columns)->toHaveCount(264, 'the classifier found a different number of money columns than the last audit pass');
+    // 265 since Dec-26: `purchase_bill_items.asset_salvage_value` — the fixed-asset line fields on
+    // vendor bills. Its sibling `asset_db_factor` is a decimal too but sits outside
+    // MCC_MONEY_PATTERN by name, and both are `decimal:2` cast regardless.
+    expect($columns)->toHaveCount(265, 'the classifier found a different number of money columns than the last audit pass');
 
     // And it is looking at numeric columns, not at varchar columns that happen to be named "rate".
     foreach ($columns as $c) {

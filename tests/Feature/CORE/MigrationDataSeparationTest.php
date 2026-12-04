@@ -71,6 +71,22 @@ const MDS_UP_ALLOWLIST = [
     // pf_ledgers reaches a slip through a polymorphic pair the schema cannot police, and a model event
     // would miss the mass deletes that caused the 3,433 orphans this repairs the cause of.
     '2026_11_16_100000_cascade_pf_accrual_on_slip_delete.php' => 'issues CREATE TRIGGER (DDL in a raw statement), which provisions no content',
+    // Repairs the import that mapped an EMPTY spreadsheet column to allow_overtime=false and
+    // so OT-blocked all 998 employees, then (MySQL only) flips the column default to eligible.
+    // The update touches only rows a deployed database already holds — fresh databases get
+    // explicit eligible values from the seeder and the form — and a seeder cannot repair rows
+    // on a deployed database, which is the same reason the merge entry above is allowed.
+    '2026_11_29_120000_fix_overtime_eligibility_defaults.php' => 'resets import-blocked allow_overtime flags on existing rows and changes the column default (MySQL DDL)',
+    // Rebuilds the missing deep-link `url` inside approval notification payloads from the
+    // frozen ref pair, and deletes supervisor-mapping rows that point at nobody. Both touch
+    // only rows a deployed database already holds: fresh databases never contain URL-less
+    // pings or dead mappings, so there is no content here for a seeder to provision.
+    '2026_11_29_130000_backfill_notification_deeplinks.php' => 'enriches existing notification payloads with their deep link and deletes dead supervisor mappings',
+    // Extends the product `type` check with 'asset' by rebuilding the table on SQLite. The
+    // flagged `DB::statement()` calls are CREATE TABLE, INSERT ... SELECT (the row-preserving
+    // copy), DROP/RENAME and index rebuilds — DDL the scanner cannot distinguish from DML, in
+    // the same class as the CREATE TRIGGER entry above. No row is created or changed.
+    '2026_11_23_000007_product_type_asset.php' => 'rebuilds the products table to extend the type check; the INSERT ... SELECT only preserves existing rows',
 ];
 
 /**
@@ -95,6 +111,13 @@ const MDS_DOWN_ALLOWLIST = [
     '2026_11_10_000001_payroll_cutlist_review_stage.php' => 'demotes approved cutlists back to generated before narrowing the status enum',
     // Drops the same trigger. DDL again, named for the same reason as its up().
     '2026_11_16_100000_cascade_pf_accrual_on_slip_delete.php' => 'drops the trigger it created — DDL in a raw statement, no rows touched',
+    // Restores the allow_overtime column default to 0 on MySQL. Pure DDL in a raw statement;
+    // the data repair in up() is deliberately irreversible (down() says why) and writes nothing.
+    '2026_11_29_120000_fix_overtime_eligibility_defaults.php' => 'restores the column default — DDL in a raw statement, no rows touched',
+    // Converts asset products back to stockable before the narrowed check is restored, or the
+    // narrowed check itself would fail on rows it can no longer represent. The textbook
+    // rollback conversion, plus the same row-preserving table rebuild as up().
+    '2026_11_23_000007_product_type_asset.php' => 'demotes asset rows to stockable before narrowing the type check',
 ];
 
 /** Every migration file in the project, from both locations. */
