@@ -16,7 +16,7 @@ class AccountCodeGeneratorService
         return DB::transaction(function () use ($parentId, $accountType): string {
             if ($parentId) {
                 $parent = Account::lockForUpdate()->findOrFail($parentId);
-                $lastChild = Account::where('parent_id', $parentId)->lockForUpdate()->orderByDesc('code')->value('code');
+                $lastChild = Account::withTrashed()->where('parent_id', $parentId)->lockForUpdate()->orderByDesc('code')->value('code');
                 if ($lastChild) {
                     // increment last segment: assume parent code is prefix
                     $seq = (int) substr($lastChild, strlen($parent->code));
@@ -30,7 +30,7 @@ class AccountCodeGeneratorService
             // root: map type to base 1000,2000...
             $baseMap = ['asset' => '1000', 'liability' => '2000', 'equity' => '3000', 'income' => '4000', 'expense' => '5000'];
             $base = $baseMap[$accountType] ?? '1000';
-            $lastRoot = Account::whereNull('parent_id')->where('code', 'like', substr($base, 0, 1).'%')->lockForUpdate()->orderByDesc('code')->value('code');
+            $lastRoot = Account::withTrashed()->whereNull('parent_id')->where('code', 'like', substr($base, 0, 1).'%')->lockForUpdate()->orderByDesc('code')->value('code');
             if (! $lastRoot) {
                 return $base;
             }

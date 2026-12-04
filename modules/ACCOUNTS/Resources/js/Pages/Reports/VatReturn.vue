@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { Receipt, Printer, Download, ArrowUpRight, ArrowDownRight, Scale } from 'lucide-vue-next';
 import { Button } from '@/components/ui/button';
@@ -17,8 +17,8 @@ const props = defineProps<{ month: string; return: VatReturn }>();
 const month = ref(props.month);
 function apply() { router.get(route('accounts.reports.vat-return'), { month: month.value }, { preserveState: true }); }
 
-const ret = props.return;
-const isPayable = ret.net_payable > 0;
+const ret = computed(() => props.return);
+const isPayable = computed(() => ret.value.net_payable > 0);
 </script>
 <template>
   <AdminLayout :breadcrumbs="[{ title: 'Accounts' }, { title: 'VAT Return · Mushak 9.1' }]">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { Head, Link } from '@inertiajs/vue3';
 import { Truck, Plus, Eye } from 'lucide-vue-next';
 import AdminLayout from '@core/Layouts/AdminLayout.vue';
@@ -8,7 +9,7 @@ import StatusBadge from '@core/Components/StatusBadge.vue';
 
 import { formatCurrency } from '@core/Utils/format';
 const props = defineProps<{ orders?: any, receipts?: any, bills?: any }>();
-const data = props.orders ?? props.receipts ?? props.bills;
+const data = computed(() => props.orders ?? props.receipts ?? props.bills);
 const columns: DataTableColumn[] = [
   {key:'receipt_no',label:'GRN No',sortable:true},
   {key:'vendor',label:'Vendor'},

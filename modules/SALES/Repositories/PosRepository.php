@@ -14,7 +14,13 @@ class PosRepository implements PosRepositoryInterface
 {
     public function sessionsPaginate(DataTableQuery $dt): LengthAwarePaginator
     {
-        return PosSession::with(['warehouse', 'opener'])->latest()->paginate($dt->perPage, ['*'], 'page', $dt->page)->withQueryString();
+        $q = PosSession::with(['warehouse', 'opener'])->latest();
+        if ($dt->search) {
+            $needle = '%'.addcslashes(trim((string) $dt->search), '%_').'%';
+            $q->where('session_no', 'like', $needle);
+        }
+
+        return $q->paginate($dt->perPage, ['*'], 'page', $dt->page)->withQueryString();
     }
 
     public function salesPaginate(DataTableQuery $dt): LengthAwarePaginator

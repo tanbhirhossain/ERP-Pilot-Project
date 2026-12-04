@@ -44,6 +44,11 @@ function createInvoice(id:number){ router.post(route('sales.orders.create-invoic
         <div v-if="!order.invoices.length" class="text-sm text-muted-foreground py-4 text-center">No invoices yet.</div>
         <div v-for="inv in order.invoices" :key="inv.id" class="flex justify-between text-sm border-b py-1"><Link :href="route('sales.invoices.show', inv.id)" class="text-primary hover:underline">{{ inv.invoice_no }}</Link><span>{{ formatCurrency(Number(inv.total_amount)) }} · {{ inv.status }}</span></div>
       </div>
+      <div v-if="order.shipping_address || order.notes" class="bg-card border rounded-xl p-4">
+        <h3 class="font-semibold mb-2">Notes &amp; delivery</h3>
+        <div v-if="order.shipping_address" class="text-sm mb-1"><span class="text-muted-foreground">Ship to: </span>{{ order.shipping_address }}</div>
+        <div v-if="order.notes" class="text-sm whitespace-pre-wrap"><span class="text-muted-foreground">Notes: </span>{{ order.notes }}</div>
+      </div>
       <ActivityTimeline :activities="activities" class="mt-4" />
     </PageHeader>
   </AdminLayout>

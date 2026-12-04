@@ -10,7 +10,7 @@ import StatusBadge from '@core/Components/StatusBadge.vue';
 import { formatCurrency, formatDate } from '@core/Utils/format';
 
 const props = defineProps<{ orders?: any, receipts?: any, bills?: any }>();
-const data = props.orders ?? props.receipts ?? props.bills;
+const data = computed(() => props.orders ?? props.receipts ?? props.bills);
 
 /*
  * A payable list has to answer three questions on one line:
@@ -31,7 +31,7 @@ const columns: DataTableColumn[] = [
   { key: 'actions', label: '', align: 'right', exportable: false, width: '4.5rem' },
 ];
 
-const rows = computed(() => (data?.data ?? []) as any[]);
+const rows = computed(() => (data.value?.data ?? []) as any[]);
 
 const totals = computed(() => {
   const list = rows.value;

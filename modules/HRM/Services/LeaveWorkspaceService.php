@@ -3,6 +3,7 @@
 namespace Modules\HRM\Services;
 
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Modules\HRM\Models\Approval\ApprovalChain;
 use Modules\HRM\Models\Employee\Employee;
@@ -155,7 +156,15 @@ final class LeaveWorkspaceService
      */
     private function lapsePreview(int $year): array
     {
-        $preview = app(LeaveYearEndService::class)->preview($year);
+        // The dry run walks every active employee against every leave type (~36k queries), which
+        // made the desk — a landing page — take 7s to answer. The desk quotes this as an indicative
+        // preview, so it may lag reality by minutes; the year-end screen itself always computes live
+        // and stays authoritative. Cached per year so a new year never reads the old one's figure.
+        $preview = Cache::remember(
+            "leave.lapse-preview.{$year}",
+            600,
+            fn (): array => app(LeaveYearEndService::class)->preview($year),
+        );
         $lapsing = array_values(array_filter($preview['types'], fn (array $t): bool => ($t['lapsed'] ?? 0) > 0));
 
         // Split the same way the granted pool is split: maternity alone is most of this and it is not

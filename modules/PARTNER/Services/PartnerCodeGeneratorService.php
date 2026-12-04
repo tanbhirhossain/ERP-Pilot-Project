@@ -20,7 +20,7 @@ class PartnerCodeGeneratorService
         };
 
         return DB::transaction(function () use ($prefix, $pad): string {
-            $last = Partner::where('partner_code', 'like', $prefix.'%')
+            $last = Partner::withTrashed()->where('partner_code', 'like', $prefix.'%')
                 ->lockForUpdate()
                 ->orderBy('id', 'desc')
                 ->first();
@@ -32,7 +32,7 @@ class PartnerCodeGeneratorService
 
             $next = $prefix.str_pad((string) ($num + 1), $pad, '0', STR_PAD_LEFT);
 
-            while (Partner::where('partner_code', $next)->exists()) {
+            while (Partner::withTrashed()->where('partner_code', $next)->exists()) {
                 $num++;
                 $next = $prefix.str_pad((string) ($num + 1), $pad, '0', STR_PAD_LEFT);
             }

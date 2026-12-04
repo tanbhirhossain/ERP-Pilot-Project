@@ -35,7 +35,7 @@ function statusTone(s:string){ if(s==='approved') return 'success' as const; if(
 <template>
   <AdminLayout :breadcrumbs="[{ title: 'Ven & Cust' }, { title: 'Vendors' }]">
     <Head title="Vendors" />
-    <PageHeader title="Vendors — Supplier directory" description="Manage suppliers, track balances, verify compliance." :icon="Handshake" :actions="[{ label:'Groups', route:'partner.vendors.create', icon: Plus }]">
+    <PageHeader title="Vendors — Supplier directory" description="Manage suppliers, track balances, verify compliance." :icon="Handshake" :actions="[{ label:'New Vendor', route:'partner.vendors.create', icon: Plus }, { label:'Groups', route:'partner.groups.index' }]">
     <DataTable route-name="partner.vendors.index" title="Vendors" :columns="columns" :rows="partners.data" :meta="partners.meta" search-placeholder="Search by code, name, phone, TIN…">
       <template #cell-partner_code="{row}"><span class="font-mono text-sm font-semibold bg-indigo-500/10 text-indigo-600 px-1.5 py-0.5 rounded">{{ row.partner_code }}</span></template>
       <template #cell-name="{row}"><div><p class="font-semibold">{{ row.name }}</p><p class="text-xs text-muted-foreground">{{ row.legal_name || row.type }}</p></div></template>
