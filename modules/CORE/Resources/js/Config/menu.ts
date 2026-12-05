@@ -90,7 +90,7 @@ export const sidebarMenu: SidebarItem[] = [
       { key: 'payroll-sheets', label: 'Salary Sheets', route: 'payroll.sheets.index', icon: ScrollText, keywords: 'payroll run, generate salary sheet, release payslips, month close', permission: 'payroll.sheets.manage' },
       { key: 'payroll-cutlists', label: 'Salary Cutlists', route: 'payroll.cutlists.index', icon: ClipboardCheck, keywords: 'cutlist, cut list, salary review, pre payroll, deduction review, approve cutlist, review before payroll', permission: ['payroll.sheets.manage', 'payroll.cutlists.review'] },
       { key: 'payroll-increments', label: 'Salary Increments', route: 'payroll.increments.index', icon: BadgeCent, permission: 'payroll.increments.manage' },
-      { key: 'payroll-loans', label: 'Employee Loans', route: 'payroll.loans.index', icon: Wallet, permission: 'payroll.loans.manage' },
+      { key: 'payroll-loans', label: 'Employee Loans', route: 'payroll.loans.index', icon: Wallet, permission: ['payroll.loans.manage', 'payroll.loans.approve'] },
       { key: 'payroll-adjustments', label: 'Salary Adjustments', route: 'payroll.adjustments.index', icon: ClipboardList, permission: 'payroll.adjustments.manage' },
       {
         key: 'payroll-tax', label: 'Tax Profiles', route: 'payroll.tax.index', icon: ScrollText,

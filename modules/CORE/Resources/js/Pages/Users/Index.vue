@@ -58,7 +58,7 @@ function confirmDelete() {
     <AdminLayout :breadcrumbs="[{ title: 'Access Control' }, { title: 'Users' }]">
         <Head title="Users" />
 
-        <PageHeader title="Users" description="Manage identities, assignments and account status." :icon="UserCheck" :actions="[{ label:'New user', route:'core.users.create', icon: Plus }]">
+        <PageHeader title="Users" description="Manage identities, assignments and account status." :icon="UserCheck" :actions="can('users.create') ? [{ label:'New user', route:'core.users.create', icon: Plus }] : []">
 
         <DataTable
             route-name="core.users.index"
