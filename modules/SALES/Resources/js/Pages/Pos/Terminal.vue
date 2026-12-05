@@ -563,7 +563,9 @@ function closeSessionFn() {
 
     return;
   }
-  const counted = closingCount.value.trim();
+  // E2E BUG-018: the number input can hand back a Number, on which .trim() throws and the close
+  // silently dies. Normalise to text first — blank still means "closed without a count".
+  const counted = String(closingCount.value ?? '').trim();
   // Absent, not zero: the service then records no count and no variance, rather than a shortage
   // equal to everything the drawer took.
   const payload = counted === '' ? {} : { closing_cash: Number(counted) };

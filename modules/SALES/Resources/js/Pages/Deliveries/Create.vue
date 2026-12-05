@@ -8,8 +8,14 @@ import { Label } from '@/components/ui/label';
 import AdminLayout from '@core/Layouts/AdminLayout.vue';
 import PageHeader from '@core/Components/PageHeader.vue';
 import SearchableSelect from '@core/Components/SearchableSelect.vue';
-defineProps<{ order:Order }>();
-const form = reactive({ customer_id: null as number | string | null, warehouse_id: null as number | string | null, order_id: null as number | string | null, delivery_date: new Date().toISOString().slice(0,10), challan_no:'', vehicle_no:'', notes:'', items: [{ product_id:null, qty:1, lot_no:'' }] as any[] });
+const props = defineProps<{ order?:Order | null }>();
+// E2E BUG-015: the banner promised order prefill but every field initialised null, so the POST
+// carried customer_id/order_id null and the save failed silently. Bind the order properly: header
+// ids plus one line per order line with remaining quantity, already linked to its order line.
+const orderItems = (props.order?.items ?? [])
+    .map((ol: any) => ({ product_id: ol.product_id, variant_id: ol.variant_id ?? null, qty: Math.max(0, Number(ol.qty) - Number(ol.qty_delivered ?? 0)), lot_no: '', order_item_id: ol.id }))
+    .filter((it: any) => it.qty > 0);
+const form = reactive({ customer_id: (props.order?.customer_id ?? null) as number | string | null, warehouse_id: (props.order?.warehouse_id ?? null) as number | string | null, order_id: (props.order?.id ?? null) as number | string | null, delivery_date: new Date().toISOString().slice(0,10), challan_no:'', vehicle_no:'', notes: props.order ? `Delivery for ${props.order.order_no}` : '', items: (orderItems.length ? orderItems : [{ product_id:null, qty:1, lot_no:'' }]) as any[] });
 function addLine(){ form.items.push({ product_id:null, qty:1, lot_no:'' }); }
 function removeLine(i:number){ form.items.splice(i,1); }
 function submit(){ router.post(route('sales.deliveries.store'), form as any); }

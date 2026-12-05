@@ -1,14 +1,27 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
 import type { Quotation } from '@sales/types';
+import { ref } from 'vue';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import AdminLayout from '@core/Layouts/AdminLayout.vue';
 import PageHeader from '@core/Components/PageHeader.vue';
+import SearchableSelect from '@core/Components/SearchableSelect.vue';
 import StatusBadge from '@core/Components/StatusBadge.vue';
 import { formatCurrency, formatDate } from '@core/Utils/format';
 import StaticTable from '@core/Components/StaticTable.vue';
 defineProps<{ quotation:Quotation }>();
-function convert(id:number){ router.post(route('sales.quotations.convert', id)); }
+// E2E BUG-014: conversion needs a fulfilling warehouse, but the old button POSTed without one —
+// the server rejected it and the error never surfaced, so every click failed silently. The dialog
+// collects the warehouse first; the button stays disabled until one is picked.
+const converting = ref(false);
+const warehouseId = ref<number | null>(null);
+function openConvert(){ warehouseId.value = null; converting.value = true; }
+function convert(id:number){
+    if (!warehouseId.value) return;
+    converting.value = false;
+    router.post(route('sales.quotations.convert', id), { warehouse_id: warehouseId.value });
+}
 </script>
 <template>
   <AdminLayout :breadcrumbs="[{ title: 'Sales & POS' }, { title: 'Quotations', href: route('sales.quotations.index') }, { title: quotation.quotation_no }]">
@@ -18,7 +31,7 @@ function convert(id:number){ router.post(route('sales.quotations.convert', id));
       </template>
       <template #actions>
         <div class="flex gap-2">
-            <Button v-if="quotation.status==='sent' || quotation.status==='draft'" @click="convert(quotation.id)" size="sm" class="bg-emerald-600 hover:bg-emerald-700">Convert to Order</Button>
+            <Button v-if="quotation.status==='sent' || quotation.status==='draft'" @click="openConvert" size="sm" class="bg-emerald-600 hover:bg-emerald-700">Convert to Order</Button>
             <Link :href="route('sales.quotations.edit', quotation.id)"><Button variant="outline" size="sm">Edit</Button></Link>
           </div>
       </template>
@@ -36,5 +49,18 @@ function convert(id:number){ router.post(route('sales.quotations.convert', id));
         </StaticTable>
           </div>
     </PageHeader>
+    <Dialog :open="converting" @update:open="(v: boolean) => !v && (converting = false)">
+        <DialogContent class="sm:max-w-md">
+            <DialogHeader>
+                <DialogTitle>Convert to order</DialogTitle>
+                <DialogDescription>Which warehouse will fulfil {{ quotation.quotation_no }}? Stock reservations are raised there.</DialogDescription>
+            </DialogHeader>
+            <SearchableSelect v-model="warehouseId" endpoint="/inventory/api/options/warehouses" placeholder="Select a warehouse" />
+            <DialogFooter>
+                <Button variant="outline" @click="converting = false">Cancel</Button>
+                <Button :disabled="!warehouseId" class="bg-emerald-600 hover:bg-emerald-700" @click="convert(quotation.id)">Convert to Order</Button>
+            </DialogFooter>
+        </DialogContent>
+    </Dialog>
   </AdminLayout>
 </template>
