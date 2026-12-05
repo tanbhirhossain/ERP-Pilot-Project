@@ -20,7 +20,7 @@ import {
     Wallet,
     X,
 } from 'lucide-vue-next';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import AdminLayout from '@core/Layouts/AdminLayout.vue';
 import FormActions from '@core/Components/FormActions.vue';
 import FormCheckbox from '@core/Components/FormCheckbox.vue';
@@ -126,6 +126,25 @@ const form = useForm({
     skills: [{ skill_name: '', proficiency: 'Intermediate', years_of_experience: null as number | null, description: '' }],
 });
 useUnsavedGuard(() => form.isDirty);
+// E2E BUG-009: gross/net used to be free fields defaulting to 0, so a salary saved with components
+// but untouched totals broke payroll (net-negative slips). Proven convention: gross = net = sum of
+// components. The totals follow the components automatically and are shown readonly.
+const componentSum = computed(() => {
+    const s = form.salary;
+    const n = (v: unknown) => Number(v) || 0;
+
+    return (
+        Math.round((n(s.basic_salary) + n(s.house_rent) + n(s.medical_allowance) + n(s.conveyance_allowance) + n(s.other_allowance)) * 100) / 100
+    );
+});
+watch(
+    componentSum,
+    (sum) => {
+        form.salary.gross_salary = sum;
+        form.salary.net_salary = sum;
+    },
+    { immediate: true },
+);
 
 const tabs = [
     { id: 'basic', label: 'Basic', icon: User },
@@ -675,15 +694,15 @@ function submit() {
                     </template>
                 </FormField>
 
-                <FormField label="Gross salary">
+                <FormField label="Gross salary" help="Auto — sum of the components below.">
                     <template #default="{ id }">
-                        <Input :id="id" v-model.number="form.salary.gross_salary" type="number" step="0.01" min="0" />
+                        <Input :id="id" v-model.number="form.salary.gross_salary" type="number" step="0.01" min="0" readonly class="bg-muted/50" />
                     </template>
                 </FormField>
 
-                <FormField label="Net salary">
+                <FormField label="Net salary" help="Auto — equals gross; payroll pays from this.">
                     <template #default="{ id }">
-                        <Input :id="id" v-model.number="form.salary.net_salary" type="number" step="0.01" min="0" />
+                        <Input :id="id" v-model.number="form.salary.net_salary" type="number" step="0.01" min="0" readonly class="bg-muted/50" />
                     </template>
                 </FormField>
 
