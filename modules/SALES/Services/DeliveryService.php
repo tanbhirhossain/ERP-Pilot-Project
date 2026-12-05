@@ -14,6 +14,7 @@ use Modules\SALES\Interfaces\DeliveryRepositoryInterface;
 use Modules\SALES\Models\Delivery;
 use Modules\SALES\Models\Order;
 use Modules\SALES\Models\OrderItem;
+use Modules\SALES\Support\OrderLineLinker;
 
 class DeliveryService
 {
@@ -46,6 +47,9 @@ class DeliveryService
             $data['created_by'] = auth()->id();
             $items = $data['items'] ?? [];
             unset($data['items']);
+            if ($order !== null) {
+                $items = OrderLineLinker::link((int) $order->id, array_values($items), 'deliver');
+            }
             $delivery = Delivery::create($data);
             foreach ($items as $it) {
                 $oi = isset($it['order_item_id']) ? OrderItem::find($it['order_item_id']) : null;

@@ -16,7 +16,7 @@
  * Fixed Asset Purchase locks every line to assets. The lock only narrows the page — the bill,
  * the posting and the register below never know which door was used.
  */
-import { Link, useForm } from '@inertiajs/vue3';
+import { Link, router, useForm } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -248,6 +248,21 @@ const showGoodsRedirect = computed(
 );
 const showMixedHint = computed(() => lock.value !== null && !isEdit.value && props.order && srcKind.value === 'mixed');
 
+// E2E BUG-013: a standalone goods bill expenses to Purchases 5100 even when the stock arrived
+// through a GRN — the linked flow existed only from the GRN/PO side. These pickers let the clerk
+// attach the source from the bill side; choosing one reloads the page prefilled (receipt/PO lines,
+// vendor, warehouse) exactly as if the bill had been raised from that document.
+const linkReceiptId = ref<number | null>(null);
+const linkOrderId = ref<number | null>(null);
+const showLinkPickers = computed(() => !isEdit.value && !src.value);
+
+function linkSource(kind: 'receipt_id' | 'order_id', id: number | null) {
+    if (!id) return;
+
+    const base = lock.value === 'fixed_asset' ? 'purchase.bills.create_asset' : 'purchase.bills.create';
+    router.get(route(base, { [kind]: id }));
+}
+
 const blocked = ref('');
 
 function submit() {
@@ -290,6 +305,31 @@ const errorCount = computed(() => Object.keys(form.errors).length);
                 <StatusBadge v-if="src" :label="`From ${src.receipt_no ?? src.order_no}`" tone="primary" />
             </template>
         </PageHeader>
+
+        <FormSection
+            v-if="showLinkPickers"
+            title="Link source document"
+            description="Billing goods that already arrived? Attach the GRN so posting clears GRNI 2115 instead of expensing to Purchases 5100. The page reloads prefilled."
+            :icon="FileText"
+            :cols="4"
+        >
+            <FormField v-if="lock !== 'fixed_asset'" label="Goods receipt (GRN)" span="2" help="Posted receipts; one delivery gets one bill.">
+                <SearchableSelect
+                    v-model="linkReceiptId"
+                    endpoint="/purchase/api/options/receipts"
+                    placeholder="Search posted GRNs…"
+                    @update:model-value="(v) => linkSource('receipt_id', v as number | null)"
+                />
+            </FormField>
+            <FormField label="Purchase order" span="2" help="Bill directly against an order (no receipt yet).">
+                <SearchableSelect
+                    v-model="linkOrderId"
+                    endpoint="/purchase/api/options/orders"
+                    placeholder="Search purchase orders…"
+                    @update:model-value="(v) => linkSource('order_id', v as number | null)"
+                />
+            </FormField>
+        </FormSection>
 
         <div
             v-if="locked"

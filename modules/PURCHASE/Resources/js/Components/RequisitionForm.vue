@@ -73,9 +73,11 @@ const form = useForm({
  */
 function lineTotal(i: number): number {
     const it = form.items[i] as Line;
-    const cents = Math.round(Math.round((Number(it.qty) || 0) * 100) * Math.round((Number(it.expected_unit_price) || 0) * 100) / 100);
+    // E2E BUG-011: qty-cents × price-cents / 100 IS the poisha total — the old code divided once
+    // more by 100 on return, so the preview read 100x below the figure the server stores.
+    const cents = Math.round((Math.round((Number(it.qty) || 0) * 100) * Math.round((Number(it.expected_unit_price) || 0) * 100)) / 100);
 
-    return cents / 10000;
+    return cents / 100;
 }
 
 const total = computed(() => Math.round(form.items.reduce((sum: number, _: Line, i: number) => sum + Math.round(lineTotal(i) * 100), 0)) / 100);

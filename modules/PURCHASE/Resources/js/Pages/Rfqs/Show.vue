@@ -107,7 +107,7 @@ const quoteTotal = computed(() =>
 
             return sum + Math.round((Number(l.qty) || 0) * 100) * price;
         }, 0),
-    ) / 10000,
+    ) / 100, // E2E BUG-011: sums above are already poisha — /10000 read 100x low
 );
 
 /** Vendors with an answer on this round already — `recordQuote` replaces one whole, so say so first. */
@@ -166,7 +166,7 @@ const chosenTotal = computed(() =>
 
             return sum + Math.round(Number(cell?.total ?? 0) * 100);
         }, 0),
-    ) / 10000,
+    ) / 100, // E2E BUG-011: sums above are already poisha — /10000 read 100x low
 );
 
 const vendorsChosen = computed(() => new Set(chosen.value.map((p) => p.quote_id)));

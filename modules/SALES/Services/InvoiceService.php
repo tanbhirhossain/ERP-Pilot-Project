@@ -21,6 +21,7 @@ use Modules\SALES\Models\Delivery;
 use Modules\SALES\Models\Invoice;
 use Modules\SALES\Models\Order;
 use Modules\SALES\Models\OrderItem;
+use Modules\SALES\Support\OrderLineLinker;
 use Modules\SALES\Models\Payment;
 use Modules\SALES\Support\LinePricer;
 
@@ -45,12 +46,30 @@ class InvoiceService
 
     public function create(array $data): Invoice
     {
+        $data = $this->linkOrderLines($data);
+
         return $this->repo->create($this->enrichTotals($data));
     }
 
     public function update(Invoice $inv, array $data): Invoice
     {
+        $data = $this->linkOrderLines($data, $inv->order_id);
+
         return $this->repo->update($inv, $this->enrichTotals($data));
+    }
+
+    /**
+     * E2E BUG-016: attach invoice lines to their order lines so the shipped
+     * pool in planInvoiceQuantities() sees what deliveries carried out.
+     */
+    private function linkOrderLines(array $data, ?int $fallbackOrderId = null): array
+    {
+        $orderId = (int) ($data['order_id'] ?? $fallbackOrderId ?? 0);
+        if ($orderId > 0 && isset($data['items']) && is_array($data['items'])) {
+            $data['items'] = OrderLineLinker::link($orderId, array_values($data['items']), 'invoice');
+        }
+
+        return $data;
     }
 
     public function delete(Invoice $inv): void
