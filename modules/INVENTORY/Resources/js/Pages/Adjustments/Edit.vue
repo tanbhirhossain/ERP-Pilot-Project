@@ -10,6 +10,7 @@ import AdminLayout from '@core/Layouts/AdminLayout.vue';
 import PageHeader from '@core/Components/PageHeader.vue';
 import FormSection from '@core/Components/FormSection.vue';
 import FormField from '@core/Components/FormField.vue';
+import FormSelect from '@core/Components/FormSelect.vue';
 import FormActions from '@core/Components/FormActions.vue';
 import SearchableSelect from '@core/Components/SearchableSelect.vue';
 import { useUnsavedGuard } from '@core/Composables/useUnsavedGuard';
@@ -19,7 +20,7 @@ useUnsavedGuard(() => form.isDirty);
 function submit(){ form.put(route('inventory.adjustments.update', props.adjustment.id)); }
 </script>
 <template>
-  <AdminLayout :breadcrumbs="[{ title: 'Inventory' }, { title: 'Adjustments', href: route('inventory.adjustments.index') }, { title: adjustment.adjustment_no }, { title: 'Edit' }]"><Head :title="`Edit ${adjustment.adjustment_no}`"/><PageHeader title="Edit {{ adjustment.adjustment_no }}" description="Complete the form — required *" :icon="Package">
+  <AdminLayout :breadcrumbs="[{ title: 'Inventory' }, { title: 'Adjustments', href: route('inventory.adjustments.index') }, { title: adjustment.adjustment_no }, { title: 'Edit' }]"><Head :title="`Edit ${adjustment.adjustment_no}`"/><PageHeader :title="`Edit ${adjustment.adjustment_no}`" description="Complete the form — required *" :icon="Package">
     <div class="space-y-4"><form @submit.prevent="submit" class="space-y-4"><p v-if="Object.keys(form.errors).length" class="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">{{ Object.values(form.errors)[0] }}</p>
         <FormSection title="Details" :cols="2">
 <div class="bg-card border rounded-xl shadow-sm p-4 space-y-4 col-span-full"><div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4"><FormField label="Warehouse">

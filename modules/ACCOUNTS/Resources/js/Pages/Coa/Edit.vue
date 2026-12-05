@@ -10,6 +10,7 @@ import AdminLayout from '@core/Layouts/AdminLayout.vue';
 import PageHeader from '@core/Components/PageHeader.vue';
 import FormSection from '@core/Components/FormSection.vue';
 import FormField from '@core/Components/FormField.vue';
+import FormSelect from '@core/Components/FormSelect.vue';
 import FormActions from '@core/Components/FormActions.vue';
 import FormCheckbox from '@core/Components/FormCheckbox.vue';
 import SearchableSelect from '@core/Components/SearchableSelect.vue';

@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils';
 import type { SelectOption } from '../types';
 import { unwrapOptions } from '../Utils/optionsPayload';
 import { AlertCircle, Check, ChevronDown, LoaderCircle, Search, X } from 'lucide-vue-next';
-import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 
 /**
  * Premium searchable dropdown.
@@ -142,6 +142,14 @@ const isSelected = (option: SelectOption): boolean =>
     values.value.some((value) => String(value) === String(option.value));
 
 /* --------------------------------- state -------------------------------- */
+
+// E2E BUG-017: remote options used to load only when the dropdown opened, so an edit form's
+// preset id rendered as a raw number ("5") instead of its label. Resolve presets on mount.
+onMounted(() => {
+    if (props.endpoint && values.value.length > 0 && remoteItems.value.length === 0) {
+        void fetchRemote();
+    }
+});
 
 function toggleOpen(force?: boolean) {
     if (props.disabled) return;
