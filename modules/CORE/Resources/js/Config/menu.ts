@@ -14,7 +14,7 @@ export interface SidebarItem {
   routeParams?: Record<string, any>;
   href?: string;
   icon: LucideIcon;
-  permission?: string;
+  permission?: string | string[];
   /**
    * Which band of the sidebar this section belongs to. Sections render in declaration order and a
    * header is drawn whenever the band changes, so sections that share a band must be adjacent: the
@@ -68,64 +68,64 @@ export const sidebarMenu: SidebarItem[] = [
   {
     key: 'hrm', label: 'HRM', group: 'People', icon: UserCog,
     children: [
-      { key: 'hrm-organization', label: 'Organization', route: 'hrm.organizations.index', icon: Building2 },
-      { key: 'hrm-departments', label: 'Departments', route: 'hrm.departments.index', icon: Network },
-      { key: 'hrm-designations', label: 'Designations', route: 'hrm.designations.index', icon: BadgeCent },
-      { key: 'hrm-employees', label: 'Employees', route: 'hrm.employees.index', icon: Users },
-      { key: 'hrm-resignations', label: 'Resignations', route: 'hrm.resignations.index', icon: UserCheck },
-      { key: 'hrm-supervisors', label: 'Supervisors', route: 'hrm.supervisors.index', icon: UsersRound },
+      { key: 'hrm-organization', label: 'Organization', route: 'hrm.organizations.index', icon: Building2, permission: 'hrm.organization.view' },
+      { key: 'hrm-departments', label: 'Departments', route: 'hrm.departments.index', icon: Network, permission: 'hrm.departments.view' },
+      { key: 'hrm-designations', label: 'Designations', route: 'hrm.designations.index', icon: BadgeCent, permission: 'hrm.designations.view' },
+      { key: 'hrm-employees', label: 'Employees', route: 'hrm.employees.index', icon: Users, permission: 'hrm.employees.view' },
+      { key: 'hrm-resignations', label: 'Resignations', route: 'hrm.resignations.index', icon: UserCheck, permission: 'hrm.employees.view' },
+      { key: 'hrm-supervisors', label: 'Supervisors', route: 'hrm.supervisors.index', icon: UsersRound, permission: 'hrm.employees.view' },
       { key: 'hrm-documents', label: 'Documents Vault', route: 'hrm.documents.index', icon: FolderOpen, permission: 'hrm.documents.view' },
       { key: 'hrm-assets', label: 'Asset Inventory', route: 'hrm.assets.index', icon: Archive, permission: 'hrm.assets.view' },
       { key: 'hrm-probations', label: 'Probation & Confirm', route: 'hrm.probations.index', icon: BadgeCent, permission: 'hrm.probations.view' },
       { key: 'hrm-movements', label: 'Transfers / Promotions', route: 'hrm.movements.index', icon: ArrowLeftRight, permission: 'hrm.movements.view' },
       { key: 'hrm-checklists', label: 'On/Offboarding', route: 'hrm.checklists.index', icon: ClipboardCheck, permission: 'hrm.checklists.view' },
       { key: 'hrm-clearance', label: 'Exit Clearance', route: 'hrm.clearance.index', icon: ShieldCheck, permission: 'hrm.clearance.view' },
-      { key: 'hrm-device-users', label: 'Device Users', route: 'hrm.device-users.index', icon: Link2 },
-      { key: 'hrm-devices', label: 'Biometric Devices', route: 'hrm.devices.index', icon: Fingerprint },
+      { key: 'hrm-device-users', label: 'Device Users', route: 'hrm.device-users.index', icon: Link2, permission: 'hrm.devices.view' },
+      { key: 'hrm-devices', label: 'Biometric Devices', route: 'hrm.devices.index', icon: Fingerprint, permission: 'hrm.devices.view' },
     ] },
   {
     key: 'payroll', label: 'Payroll', group: 'People', icon: Calculator,
     children: [
-      { key: 'payroll-dashboard', label: 'Payroll Overview', route: 'payroll.dashboard', icon: LayoutDashboard },
-      { key: 'payroll-sheets', label: 'Salary Sheets', route: 'payroll.sheets.index', icon: ScrollText, keywords: 'payroll run, generate salary sheet, release payslips, month close' },
-      { key: 'payroll-cutlists', label: 'Salary Cutlists', route: 'payroll.cutlists.index', icon: ClipboardCheck, keywords: 'cutlist, cut list, salary review, pre payroll, deduction review, approve cutlist, review before payroll' },
-      { key: 'payroll-increments', label: 'Salary Increments', route: 'payroll.increments.index', icon: BadgeCent },
-      { key: 'payroll-loans', label: 'Employee Loans', route: 'payroll.loans.index', icon: Wallet },
-      { key: 'payroll-adjustments', label: 'Salary Adjustments', route: 'payroll.adjustments.index', icon: ClipboardList },
+      { key: 'payroll-dashboard', label: 'Payroll Overview', route: 'payroll.dashboard', icon: LayoutDashboard, permission: 'payroll.view' },
+      { key: 'payroll-sheets', label: 'Salary Sheets', route: 'payroll.sheets.index', icon: ScrollText, keywords: 'payroll run, generate salary sheet, release payslips, month close', permission: 'payroll.sheets.manage' },
+      { key: 'payroll-cutlists', label: 'Salary Cutlists', route: 'payroll.cutlists.index', icon: ClipboardCheck, keywords: 'cutlist, cut list, salary review, pre payroll, deduction review, approve cutlist, review before payroll', permission: ['payroll.sheets.manage', 'payroll.cutlists.review'] },
+      { key: 'payroll-increments', label: 'Salary Increments', route: 'payroll.increments.index', icon: BadgeCent, permission: 'payroll.increments.manage' },
+      { key: 'payroll-loans', label: 'Employee Loans', route: 'payroll.loans.index', icon: Wallet, permission: 'payroll.loans.manage' },
+      { key: 'payroll-adjustments', label: 'Salary Adjustments', route: 'payroll.adjustments.index', icon: ClipboardList, permission: 'payroll.adjustments.manage' },
       {
         key: 'payroll-tax', label: 'Tax Profiles', route: 'payroll.tax.index', icon: ScrollText,
         // The page holds the annual slabs *and* the per-employee overrides, which is where "whose tax is
         // which" is decided — the thing people go looking for under half a dozen names.
         keywords: 'tax allocation, tax configuration, tax slabs, tax override, employee tax, annual tax, nbr tax rules',
       },
-      { key: 'payroll-pf', label: 'Provident Fund', route: 'payroll.pf.index', icon: PiggyBank },
-      { key: 'payroll-bonuses', label: 'Festival Bonuses', route: 'payroll.bonuses.index', icon: BadgeCent },
-      { key: 'payroll-settlements', label: 'Settlements', route: 'payroll.settlements.index', icon: UserCheck },
-      { key: 'payroll-bank-advices', label: 'Bank Advices (BEFTN)', route: 'payroll.bank-advices.index', icon: CreditCard },
+      { key: 'payroll-pf', label: 'Provident Fund', route: 'payroll.pf.index', icon: PiggyBank, permission: 'payroll.pf.view' },
+      { key: 'payroll-bonuses', label: 'Festival Bonuses', route: 'payroll.bonuses.index', icon: BadgeCent, permission: 'payroll.bonus.manage' },
+      { key: 'payroll-settlements', label: 'Settlements', route: 'payroll.settlements.index', icon: UserCheck, permission: 'payroll.settlements.manage' },
+      { key: 'payroll-bank-advices', label: 'Bank Advices (BEFTN)', route: 'payroll.bank-advices.index', icon: CreditCard, permission: 'payroll.bank-advices.view' },
       { key: 'payroll-reopens', label: 'Sheet Reopens', route: 'payroll.reopens.index', icon: RotateCcw, permission: 'payroll.reopens.view' },
-      { key: 'payroll-settings', label: 'Payroll Settings', route: 'payroll.settings.index', icon: Settings2 },
+      { key: 'payroll-settings', label: 'Payroll Settings', route: 'payroll.settings.index', icon: Settings2, permission: 'payroll.settings.manage' },
     ] },
   {
     key: 'roster', label: 'Roster', group: 'People', icon: CalendarRange,
     children: [
-      { key: 'roster-shifts', label: 'Shifts', route: 'hrm.shifts.index', icon: Clock3 },
-      { key: 'roster-duties', label: 'Roster Duties', route: 'hrm.duties.index', icon: CalendarRange },
-      { key: 'roster-swaps', label: 'Roster Swaps', route: 'hrm.swaps.index', icon: ArrowLeftRight },
+      { key: 'roster-shifts', label: 'Shifts', route: 'hrm.shifts.index', icon: Clock3, permission: 'hrm.shifts.view' },
+      { key: 'roster-duties', label: 'Roster Duties', route: 'hrm.duties.index', icon: CalendarRange, permission: 'hrm.duties.view' },
+      { key: 'roster-swaps', label: 'Roster Swaps', route: 'hrm.swaps.index', icon: ArrowLeftRight, permission: 'hrm.swaps.view' },
     ] },
   {
     key: 'leave-management', label: 'Leave', group: 'People', icon: ClipboardList,
     children: [
       { key: 'hrm-holidays', label: 'Holiday Calendar', route: 'hrm.holidays.index', icon: CalendarDays, permission: 'hrm.holidays.view' },
-      { key: 'leave-desk', label: 'Leave Desk', route: 'hrm.leaves.index', icon: Plane },
-      { key: 'leave-requests', label: 'Apply / Requests', route: 'hrm.leaves.requests', icon: CalendarRange },
+      { key: 'leave-desk', label: 'Leave Desk', route: 'hrm.leaves.index', icon: Plane, permission: 'hrm.leaves.view' },
+      { key: 'leave-requests', label: 'Apply / Requests', route: 'hrm.leaves.requests', icon: CalendarRange, permission: 'hrm.leaves.view' },
       { key: 'leave-approvals', label: 'Approvals', route: 'hrm.leaves.approvals', icon: ClipboardList, permission: 'hrm.leaves.approve' },
       { key: 'leave-balances', label: 'Balances', route: 'hrm.leaves.balances', icon: CalendarDays, permission: 'hrm.leaves.balance.view' },
-      { key: 'leave-types', label: 'Types & Policy', route: 'hrm.leave-types.index', icon: Tag },
+      { key: 'leave-types', label: 'Types & Policy', route: 'hrm.leave-types.index', icon: Tag, permission: 'hrm.leave-types.view' },
       { key: 'approval-chains', label: 'Approval Chains', route: 'hrm.approval-chains.index', icon: Workflow, permission: 'hrm.approval-chains.view', keywords: 'approval steps, stages, flow' },
       { key: 'leave-year-end', label: 'Year-End (Carry/Encash)', route: 'hrm.leave-year-end.index', icon: CalendarRange, permission: 'hrm.leave-year-end.view' },
-      { key: 'leave-reports', label: 'Leave Reports', route: 'hrm.leaves.reports', icon: BarChart3 },
+      { key: 'leave-reports', label: 'Leave Reports', route: 'hrm.leaves.reports', icon: BarChart3, permission: 'hrm.leaves.view' },
       { key: 'hrm-reports', label: 'HR Reports', route: 'hrm.reports.index', icon: BarChart3, permission: 'hrm.reports.view' },
-      { key: 'informed', label: 'Informed Panel', route: 'hrm.informed.index', icon: Bell },
+      { key: 'informed', label: 'Informed Panel', route: 'hrm.informed.index', icon: Bell, permission: 'hrm.informed.view' },
     ] },
   {
     key: 'overtime', label: 'OT & ED', group: 'People', icon: Timer,
@@ -136,14 +136,14 @@ export const sidebarMenu: SidebarItem[] = [
   {
     key: 'attendance', label: 'Attendance', group: 'People', icon: CalendarCheck,
     children: [
-      { key: 'att-logs', label: 'Attendance Logs', route: 'hrm.attendance.logs.index', icon: FileClock },
-      { key: 'att-pairs', label: 'Attendance Pairs', route: 'hrm.attendance.pairs.index', icon: Layers },
-      { key: 'att-dailies', label: 'Daily Attendance', route: 'hrm.attendance.dailies.index', icon: CalendarDays },
+      { key: 'att-logs', label: 'Attendance Logs', route: 'hrm.attendance.logs.index', icon: FileClock, permission: 'hrm.attendance.view' },
+      { key: 'att-pairs', label: 'Attendance Pairs', route: 'hrm.attendance.pairs.index', icon: Layers, permission: 'hrm.attendance.view' },
+      { key: 'att-dailies', label: 'Daily Attendance', route: 'hrm.attendance.dailies.index', icon: CalendarDays, permission: 'hrm.attendance.view' },
       { key: 'att-regularizations', label: 'Regularizations', route: 'hrm.regularizations.index', icon: FileClock, permission: 'hrm.regularizations.view' },
       { key: 'att-shift-allow', label: 'Shift Allowances', route: 'hrm.shift-allowances.index', icon: BadgeCent, permission: 'hrm.shift-allowances.view' },
       { key: 'att-ot-policies', label: 'OT Policies', route: 'hrm.overtime-policies.index', icon: Timer, permission: 'hrm.ot-policies.view' },
-      { key: 'att-sync', label: 'Sync Panel', route: 'hrm.attendance.sync.index', icon: RefreshCw },
-      { key: 'att-fix', label: 'Fix Pairing', route: 'hrm.attendance.fix.index', icon: RefreshCw },
+      { key: 'att-sync', label: 'Sync Panel', route: 'hrm.attendance.sync.index', icon: RefreshCw, permission: 'hrm.attendance.sync' },
+      { key: 'att-fix', label: 'Fix Pairing', route: 'hrm.attendance.fix.index', icon: RefreshCw, permission: 'hrm.attendance.view' },
     ] },
   // ── Supply & Sales: partners, stock, buying and selling
   {
@@ -168,9 +168,9 @@ export const sidebarMenu: SidebarItem[] = [
       { key: 'inv-kits', label: 'Kits / BOM Production', route: 'inventory.kits.index', icon: Package, permission: 'inventory.kits.view' },
       { key: 'inv-counts', label: 'Physical Counts', route: 'inventory.counts.index', icon: ClipboardCheck, permission: 'inventory.counts.view' },
       { key: 'inv-reports', label: 'Inventory Reports', icon: BarChart3, permission: 'inventory.stocks.view', children: [
-        { key: 'inv-fifo', label: 'FIFO Layers', route: 'inventory.reports.fifo', icon: Layers },
-        { key: 'inv-reorder', label: 'Reorder & ABC', route: 'inventory.reports.reorder', icon: TrendingUp },
-        { key: 'inv-lots', label: 'Lots & Expiry', route: 'inventory.reports.lots', icon: CalendarDays },
+        { key: 'inv-fifo', label: 'FIFO Layers', route: 'inventory.reports.fifo', icon: Layers, permission: 'inventory.stocks.view' },
+        { key: 'inv-reorder', label: 'Reorder & ABC', route: 'inventory.reports.reorder', icon: TrendingUp, permission: 'inventory.stocks.view' },
+        { key: 'inv-lots', label: 'Lots & Expiry', route: 'inventory.reports.lots', icon: CalendarDays, permission: 'inventory.stocks.view' },
       ]},
     ] },
   {
@@ -219,14 +219,14 @@ export const sidebarMenu: SidebarItem[] = [
       { key: 'acc-receivables', label: 'Receivables (AR)', route: 'accounts.receivables.index', icon: Wallet, permission: 'accounts.receivables.view' },
       { key: 'acc-banks', label: 'Banks', route: 'accounts.banks.index', icon: Landmark, permission: 'accounts.banks.manage' },
       { key: 'acc-reports', label: 'Financial Reports', icon: BarChart3, permission: 'accounts.reports.view', children: [
-        { key: 'acc-tb', label: 'Trial Balance', route: 'accounts.reports.trial', icon: Scale },
-        { key: 'acc-pl', label: 'Profit & Loss', route: 'accounts.reports.pl', icon: TrendingUp },
-        { key: 'acc-bs', label: 'Balance Sheet', route: 'accounts.reports.bs', icon: FileBarChart },
-        { key: 'acc-ledger', label: 'General Ledger', route: 'accounts.reports.ledger', icon: BookMarked },
-        { key: 'acc-aging-ap', label: 'AP Aging', route: 'accounts.reports.payables-aging', icon: FileClock },
-        { key: 'acc-aging-ar', label: 'AR Aging', route: 'accounts.reports.receivables-aging', icon: FileClock },
-        { key: 'acc-reconcile', label: 'Bank Reconcile', route: 'accounts.banks.reconcile', icon: Landmark },
-        { key: 'acc-vat-return', label: 'VAT Return · Mushak 9.1', route: 'accounts.reports.vat-return', icon: Receipt },
+        { key: 'acc-tb', label: 'Trial Balance', route: 'accounts.reports.trial', icon: Scale, permission: 'accounts.reports.view' },
+        { key: 'acc-pl', label: 'Profit & Loss', route: 'accounts.reports.pl', icon: TrendingUp, permission: 'accounts.reports.view' },
+        { key: 'acc-bs', label: 'Balance Sheet', route: 'accounts.reports.bs', icon: FileBarChart, permission: 'accounts.reports.view' },
+        { key: 'acc-ledger', label: 'General Ledger', route: 'accounts.reports.ledger', icon: BookMarked, permission: 'accounts.reports.view' },
+        { key: 'acc-aging-ap', label: 'AP Aging', route: 'accounts.reports.payables-aging', icon: FileClock, permission: 'accounts.payables.view' },
+        { key: 'acc-aging-ar', label: 'AR Aging', route: 'accounts.reports.receivables-aging', icon: FileClock, permission: 'accounts.receivables.view' },
+        { key: 'acc-reconcile', label: 'Bank Reconcile', route: 'accounts.banks.reconcile', icon: Landmark, permission: 'accounts.banks.view' },
+        { key: 'acc-vat-return', label: 'VAT Return · Mushak 9.1', route: 'accounts.reports.vat-return', icon: Receipt, permission: 'accounts.reports.view' },
       ]},
       {
         key: 'acc-withholding', label: 'TDS / VDS Withholding', route: 'accounts.tax.withholding.index', icon: HandCoins, permission: 'accounts.withholding.view',

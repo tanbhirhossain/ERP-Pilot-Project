@@ -60,7 +60,7 @@ import { menuMatchesQuery, sidebarMenu, type SidebarItem } from '../Config/menu'
 // Which branches are open is a preference that outlives the tab, so it goes in storage; where the list is
 // scrolled is not (see `useSidebarScroll` below).
 const STORAGE_KEY = 'core.sidebar.tree.v2';
-const { can } = useAcl();
+const { can, canAny } = useAcl();
 const { t } = useLocale();
 // usePage's generic is the *props* type, not the page: wrapping it in `{ props: … }` types every
 // shared prop away, which is how `page.props.auth.user` ends up reading from `{}`.
@@ -85,7 +85,8 @@ const sidebarScroll = useSidebarScroll(() => {
 
 function isAllowed(item: SidebarItem): boolean {
     if (item.children?.length) return item.children.some((child) => isAllowed(child));
-    return !item.permission || can(item.permission);
+    if (!item.permission) return true;
+    return Array.isArray(item.permission) ? canAny(item.permission) : can(item.permission);
 }
 
 const sidebarSearch = ref('');

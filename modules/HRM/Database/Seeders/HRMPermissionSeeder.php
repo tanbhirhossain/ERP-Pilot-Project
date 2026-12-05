@@ -68,5 +68,23 @@ class HRMPermissionSeeder extends Seeder
                 $role->givePermissionTo($grant);
             }
         }
+
+        // E2E BUG-001/BUG-005: HR Admin runs the HR desk — employees CRUD,
+        // filing leave on behalf of staff, and reading corrections/attendance.
+        // (Approvals stay on the dedicated approve grants seeded elsewhere.)
+        if ($hrAdmin = Role::query()->where('name', 'HR Admin')->first()) {
+            $hrAdmin->givePermissionTo([
+                'hrm.view',
+                'hrm.organization.view',
+                'hrm.departments.view',
+                'hrm.designations.view',
+                'hrm.employees.view',
+                'hrm.employees.manage',
+                'hrm.leaves.manage',
+                'hrm.regularizations.view',
+                'hrm.regularizations.manage',
+                'hrm.attendance.view',
+            ]);
+        }
     }
 }
