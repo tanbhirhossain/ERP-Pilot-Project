@@ -151,6 +151,14 @@ final class PayrollSalarySheetService
             if ($slipCount === 0 || $slipCount !== (int) $locked->employee_count) {
                 throw ValidationException::withMessages(['salary_sheet' => 'The sheet has no slips or its slip count does not match the completed employee count.']);
             }
+            // E2E BUG-010: the release BLOCK used to live only in the UI — any direct POST released
+            // the sheet (and posted the accrual) with no readiness check. Enforce the same blocking
+            // checks server-side, reusing the workspace readiness so the two can never drift apart.
+            $readiness = app(PayrollSalarySheetWorkspaceService::class)->readiness((int) $locked->id);
+            $failed = collect($readiness['checks'] ?? [])->where('blocking', true)->where('ok', false)->values();
+            if ($failed->isNotEmpty()) {
+                throw ValidationException::withMessages(['salary_sheet' => 'Release blocked: '.$failed->map(fn (array $c): string => $c['label'].' — '.$c['detail'])->implode(' | ')]);
+            }
             $locked->update(['status' => 'released']);
             PayrollWorkflowAudit::query()->create(['subject_type' => 'salary_sheet', 'subject_id' => $locked->id, 'event' => 'released', 'actor_id' => $actorId, 'occurred_at' => now()]);
 
