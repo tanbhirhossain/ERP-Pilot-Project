@@ -432,7 +432,7 @@ class JournalService
         if (! config('accounts.posting.require_fiscal_open', true)) {
             return;
         }
-        $fy = FiscalYear::whereDate('start_date', '<=', $date)->whereDate('end_date', '>=', $date)->first();
+        $fy = $this->resolveFiscalYear($date);
         if (! $fy) {
             throw new \DomainException("No fiscal year covers {$date}. Create or open one.");
         }
@@ -447,7 +447,12 @@ class JournalService
 
     private function resolveFiscalYear(string $date): ?FiscalYear
     {
-        return FiscalYear::whereDate('start_date', '<=', $date)->whereDate('end_date', '>=', $date)->first();
+        // SQA-113 — deterministic: an open year wins over a closed one, and the latest
+        // start wins among equals. Overlaps are refused at creation now, but history
+        // (and imported calendars) can still hold them — resolution must not depend on
+        // row order.
+        return FiscalYear::whereDate('start_date', '<=', $date)->whereDate('end_date', '>=', $date)
+            ->orderByRaw("CASE WHEN status = 'open' THEN 0 ELSE 1 END")->orderByDesc('start_date')->orderBy('id')->first();
     }
 
     private function resolvePeriod(FiscalYear $fy, string $date): ?FiscalPeriod

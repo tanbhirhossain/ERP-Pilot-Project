@@ -34,12 +34,34 @@ class FiscalYearService
 
     public function create(array $data): FiscalYear
     {
+        $this->assertNoOverlap($data['start_date'], $data['end_date']);
+
         return $this->repo->create($data);
     }
 
     public function update(FiscalYear $fy, array $data): FiscalYear
     {
+        // Ranges can only be narrowed or shifted into free space: re-dating a year onto a
+        // neighbour would strand one year's journals under two calendars.
+        $this->assertNoOverlap($data['start_date'] ?? $fy->start_date->format('Y-m-d'), $data['end_date'] ?? $fy->end_date->format('Y-m-d'), $fy->id);
+
         return $this->repo->update($fy, $data);
+    }
+
+    /**
+     * SQA-113 — the service side of the no-overlap rule (the request validates too, but
+     * console and service callers never see it). Any intersecting range is refused no
+     * matter the status: a closed year still owns its dates for resolution.
+     */
+    private function assertNoOverlap(string $start, string $end, ?int $ignoreId = null): void
+    {
+        $clash = FiscalYear::when($ignoreId, fn ($q) => $q->whereKeyNot($ignoreId))
+            ->whereDate('start_date', '<=', $end)
+            ->whereDate('end_date', '>=', $start)
+            ->orderBy('start_date')->first();
+        if ($clash) {
+            throw new \DomainException("Range {$start}..{$end} overlaps fiscal year {$clash->name} ({$clash->start_date}..{$clash->end_date}). Fiscal years must not overlap.");
+        }
     }
 
     public function close(FiscalYear $fy): FiscalYear
