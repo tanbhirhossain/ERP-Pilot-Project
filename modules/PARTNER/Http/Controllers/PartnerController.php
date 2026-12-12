@@ -107,8 +107,13 @@ class PartnerController extends Controller
     {
         $code = $partner->partner_code;
         $type = $partner->type;
-        $this->partners->delete($partner);
         $route = $type === 'customer' ? 'partner.customers.index' : 'partner.vendors.index';
+
+        try {
+            $this->partners->delete($partner);
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
 
         return redirect()->route($route)->with('success', "Partner {$code} deleted.");
     }

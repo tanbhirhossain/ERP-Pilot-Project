@@ -126,8 +126,31 @@ class PartnerRepository implements PartnerRepositoryInterface
 
     public function delete(Partner $partner): void
     {
+        // SQA-095 — the "future" guard, now: deleting a partner with documents orphans them
+        // (INV-00008 showed customer "undefined") and pickers exclude the trashed partner so
+        // the docs can never be re-linked. Deactivate instead; delete is for unused partners.
+        $usedBy = [];
+        $refs = [
+            'sales_quotations' => 'customer_id', 'sales_orders' => 'customer_id',
+            'sales_invoices' => 'customer_id', 'sales_returns' => 'customer_id',
+            'sales_deliveries' => 'customer_id', 'pos_sales' => 'customer_id',
+            'purchase_orders' => 'vendor_id', 'purchase_bills' => 'vendor_id',
+            'purchase_receipts' => 'vendor_id', 'purchase_returns' => 'vendor_id',
+            'acc_receivables' => 'partner_id', 'acc_payables' => 'partner_id',
+        ];
+        foreach ($refs as $table => $col) {
+            $n = DB::table($table)->where($col, $partner->id)->count();
+            if ($n > 0) {
+                $usedBy[] = "{$n} {$table}";
+            }
+        }
+        if ($usedBy !== []) {
+            throw new \DomainException(
+                "Partner {$partner->partner_code} is in use (" . implode(', ', $usedBy) . ') and cannot be deleted — '
+                .'its documents would lose their customer/vendor. Deactivate the partner instead.'
+            );
+        }
         DB::transaction(function () use ($partner): void {
-            // Guard: prevent delete if has transactions (future: check vouchers/invoices)
             $partner->activities()->create([
                 'user_id' => auth()->id(),
                 'action' => 'deleted',
