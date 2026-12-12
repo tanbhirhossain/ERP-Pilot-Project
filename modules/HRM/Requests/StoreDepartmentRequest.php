@@ -14,6 +14,6 @@ class StoreDepartmentRequest extends FormRequest
 
     public function rules(): array
     {
-        return ['name' => ['required', 'string', 'max:255'], 'code' => ['nullable', 'string', 'max:50', Rule::unique('departments', 'code')->ignore($this->department)], 'description' => ['nullable', 'string', 'max:1000'], 'parent_id' => ['nullable', 'exists:departments,id'], 'is_active' => ['sometimes', 'boolean']];
+        return ['name' => ['required', 'string', 'max:255', Rule::unique('departments', 'name')->ignore($this->department)], 'code' => ['nullable', 'string', 'max:50', Rule::unique('departments', 'code')->ignore($this->department)], 'description' => ['nullable', 'string', 'max:1000'], 'parent_id' => ['nullable', 'exists:departments,id'], 'is_active' => ['sometimes', 'boolean']];
     }
 }

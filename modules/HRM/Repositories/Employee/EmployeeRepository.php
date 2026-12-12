@@ -6,6 +6,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Modules\CORE\Repositories\Concerns\BuildsDatatableQueries;
 use Modules\CORE\Support\DataTableQuery;
 use Modules\HRM\Interfaces\Employee\EmployeeRepositoryInterface;
@@ -158,8 +159,13 @@ class EmployeeRepository implements EmployeeRepositoryInterface
             }
             unset($data['profile'],$data['policy'],$data['salary'],$data['educations'],$data['experiences'],$data['skills'],$data['supervisors']);
             $oldBiometric = $e->biometric_id;
+            $oldPhoto = $e->photo;
             $e->fill($data);
             $e->save();
+            // Replacing the photo orphans the previous file — remove it from the public disk.
+            if (array_key_exists('photo', $data) && $oldPhoto && $oldPhoto !== $e->photo) {
+                Storage::disk('public')->delete($oldPhoto);
+            }
             // Professional: keep device_users in sync with employees.biometric_id
             if (array_key_exists('biometric_id', $data)) {
                 $newBio = $data['biometric_id'] ? trim((string) $data['biometric_id']) : null;
@@ -295,7 +301,12 @@ class EmployeeRepository implements EmployeeRepositoryInterface
 
     public function delete(Employee $e): void
     {
-        DB::transaction(fn () => $e->delete());
+        DB::transaction(function () use ($e): void {
+            if ($e->photo) {
+                Storage::disk('public')->delete($e->photo);
+            }
+            $e->delete();
+        });
     }
 
     private function baseQuery(): Builder

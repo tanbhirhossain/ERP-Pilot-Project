@@ -20,7 +20,7 @@ class StoreEmployeeRequest extends FormRequest
             'user_id' => ['nullable', 'exists:users,id'],
             'first_name' => ['required', 'string', 'max:100'],
             'last_name' => ['nullable', 'string', 'max:100'],
-            'email' => ['nullable', 'email', 'max:255'],
+            'email' => ['nullable', 'email', 'max:255', Rule::unique('employees', 'email')],
             'phone' => ['nullable', 'string', 'max:30'],
             'nid' => ['nullable', 'string', 'max:50'],
             'gender' => ['nullable', 'in:Male,Female,Other'],
