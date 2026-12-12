@@ -22,15 +22,15 @@ function submit(){ form.put(route('inventory.warehouses.update', props.warehouse
   <AdminLayout :breadcrumbs="[{ title: 'Inventory' }, { title: 'Warehouses', href: route('inventory.warehouses.index') }, { title: warehouse.code }, { title: 'Edit' }]"><Head :title="`Edit ${warehouse.code}`"/><PageHeader title="Edit {{ warehouse.code }}" description="Complete the form — required *" :icon="Package">
     <div class="max-w-4xl"><form @submit.prevent="submit" class="space-y-4">
         <FormSection title="Details" :cols="2">
-<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4"><FormField label="Name">
+<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4"><FormField label="Name" :error="form.errors.name">
     <template #default="{ id, invalid }">
         <Input :id="id" :aria-invalid="invalid" v-model="form.name"/>
     </template>
-</FormField><FormField label="Code">
+</FormField><FormField label="Code" :error="form.errors.code">
     <template #default="{ id, invalid }">
         <Input :id="id" :aria-invalid="invalid" v-model="form.code"/>
     </template>
-</FormField></div><FormField label="Manager">
+</FormField></div><FormField label="Manager" :error="form.errors.manager_user_id">
     <template #default="{ id, invalid }">
         <SearchableSelect :id="id" v-model="form.manager_user_id" :options="userOptions" placeholder="Select" clearable />
     </template>
