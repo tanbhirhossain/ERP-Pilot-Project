@@ -43,6 +43,9 @@ final class EmployeeResignationService
             if ($record->status !== 'Pending') {
                 throw new \RuntimeException('Only pending resignation requests may be decided.');
             }
+            if ($record->requested_by && (int) $record->requested_by === (int) $actorId) {
+                throw new \RuntimeException('The requester cannot decide their own resignation request.');
+            }
             $record->update(['status' => $decision, 'approved_by' => $actorId, 'approved_at' => now(), 'decision_note' => $note]);
 
             /*
