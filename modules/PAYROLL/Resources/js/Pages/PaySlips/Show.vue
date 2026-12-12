@@ -7,9 +7,13 @@ import AdminLayout from '@core/Layouts/AdminLayout.vue';
 import PageHeader from '@core/Components/PageHeader.vue';
 import { printDocument } from '@core/Composables/usePrint';
 import { Button } from '@/components/ui/button';
+import { useConfirm } from '@core/Composables/useConfirm';
+const { confirm } = useConfirm();
 
 const p = defineProps<{ slip: PayrollSlip; canPay: boolean }>();
-function setStatus(status: string) {
+async function setStatus(status: string) {
+  const ok = await confirm({ title: `Mark slip ${status}?`, description: `Payment status drives bank advice/BEFTN and paid-vs-unpaid reporting. This changes slip #${p.slip.id} to "${status}".`, confirmLabel: `Mark ${status}`, danger: status !== 'paid' });
+  if (!ok) return;
   router.post(route('payroll.slips.payment-status', p.slip.id), { payment_status: status }, { preserveScroll: true });
 }
 function printSlip() { printDocument({ portrait: true }); }
