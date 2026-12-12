@@ -7,6 +7,7 @@ use Modules\ACCOUNTS\DTO\JournalData;
 use Modules\ACCOUNTS\DTO\JournalLineData;
 use Modules\ACCOUNTS\Interfaces\AccountsPostingProviderInterface;
 use Modules\ACCOUNTS\Support\ChartOfAccounts;
+use Modules\INVENTORY\DTO\StockMoveData;
 use Modules\INVENTORY\Interfaces\InventoryStockProviderInterface;
 use Modules\INVENTORY\Models\Kit;
 use Modules\INVENTORY\Models\Product;
@@ -73,11 +74,24 @@ class KitService
                 $unitCost = (float) $valuation->getUnitCost($ki->component_product_id, null, $kit->warehouse_id);
                 // fallback to snapshot if valuation zero
                 $unitCost = $unitCost > 0 ? $unitCost : (float) $ki->unit_cost;
-                $ki->update(['unit_cost' => $unitCost, 'line_cost' => $unitCost * (float) $ki->required_qty, 'consumed_qty' => $ki->required_qty]);
-                $totalCost += $ki->line_cost;
-                $stockProvider->deductStock([[
-                    'product_id' => $ki->component_product_id, 'warehouse_id' => $kit->warehouse_id, 'qty' => (float) $ki->required_qty, 'unit_cost' => $unitCost,
-                ]], $kit->kit_no, 'kit_component');
+                // SQA-080 — consume through moveStock, not deductStock, so the finished good
+                // costs what actually left the shelf. deductStock returns void, so the build
+                // used to price production at the pre-read average while FIFO relieved the
+                // layers — minting phantom value on every mixed-base build.
+                $move = $stockProvider->moveStock(new StockMoveData(
+                    productId: $ki->component_product_id,
+                    variantId: null,
+                    warehouseId: $kit->warehouse_id,
+                    locationId: null,
+                    qty: (float) $ki->required_qty,
+                    direction: 'out',
+                    unitCost: $unitCost,
+                    referenceType: 'kit_component',
+                    referenceNo: $kit->kit_no,
+                ));
+                $actualUnit = (float) $ki->required_qty > 0 ? (float) $move->total_cost / (float) $ki->required_qty : 0;
+                $ki->update(['unit_cost' => $actualUnit, 'line_cost' => (float) $move->total_cost, 'consumed_qty' => $ki->required_qty]);
+                $totalCost += (float) $move->total_cost;
             }
             $unitCost = $kit->qty_to_produce > 0 ? $totalCost / (float) $kit->qty_to_produce : 0;
             // 2) produce finished kit (IN)
