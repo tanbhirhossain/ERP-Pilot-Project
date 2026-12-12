@@ -67,6 +67,9 @@ class MovementService
             if (! $locked->isPending()) {
                 throw new \DomainException('Only Pending can be approved.');
             }
+            if ($locked->created_by && (int) $locked->created_by === (int) auth()->id()) {
+                throw new \DomainException('The requester cannot approve their own movement.');
+            }
             $locked->update(['status' => 'Approved', 'approved_by' => auth()->id(), 'approved_at' => now()]);
             // Apply to employee master
             $emp = Employee::where('employee_id', $locked->employee_id)->firstOrFail();
