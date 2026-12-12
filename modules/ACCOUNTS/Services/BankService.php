@@ -5,13 +5,14 @@ namespace Modules\ACCOUNTS\Services;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Modules\ACCOUNTS\Interfaces\BankRepositoryInterface;
 use Modules\ACCOUNTS\Models\Bank;
 use Modules\CORE\Support\DataTableQuery;
 
 class BankService
 {
-    public function __construct(private readonly BankRepositoryInterface $repo) {}
+    public function __construct(private readonly BankRepositoryInterface $repo, private readonly OpeningBalanceService $openings) {}
 
     public function paginate(DataTableQuery $dt): LengthAwarePaginator
     {
@@ -40,7 +41,24 @@ class BankService
         // supposedly held the opening funds.
         $data['current_balance'] ??= $data['opening_balance'] ?? 0;
 
-        return $this->repo->create($data);
+        return DB::transaction(function () use ($data): Bank {
+            $bank = $this->repo->create($data);
+
+            // SQA-101 — the opening must reach the linked GL account, not just the bank row:
+            // without this the bank shows 10,000 while its COA account carries 0 and the trial
+            // balance never sees the money. Posted as a take-on (Dr bank / Cr 3900) so the
+            // books balance from day one.
+            $opening = round((float) ($bank->opening_balance ?? 0), 2);
+            if (abs($opening) > 0.005 && $bank->account_id) {
+                $this->openings->postCoa('BANK-OPEN-'.$bank->id, now()->toDateString(), [
+                    $opening > 0
+                        ? ['account_id' => $bank->account_id, 'debit' => $opening, 'credit' => 0]
+                        : ['account_id' => $bank->account_id, 'debit' => 0, 'credit' => -$opening],
+                ]);
+            }
+
+            return $bank;
+        });
     }
 
     public function update(Bank $bank, array $data): Bank
