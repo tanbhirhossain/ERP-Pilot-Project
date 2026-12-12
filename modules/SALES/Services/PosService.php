@@ -511,11 +511,25 @@ class PosService
 
             if (app()->bound(InventoryStockProviderInterface::class)) {
                 $sale->load('items');
+                // SQA-091 — restock at the cost actually relieved, not zero. The OUT moves under
+                // this sale number carry what left the shelf; blending per product keeps
+                // multi-line sales exact too. Falls back to the line's snapshot, then zero
+                // (services and unvalued goods relieved nothing to restore).
+                $unitFor = [];
+                $relieved = DB::table('inventory_stock_moves')
+                    ->where('reference_no', $sale->pos_no)->where('direction', 'out')
+                    ->where('warehouse_id', $sale->warehouse_id)
+                    ->selectRaw('product_id, variant_id, SUM(qty) AS q, SUM(total_cost) AS v')
+                    ->groupBy('product_id', 'variant_id')->get();
+                foreach ($relieved as $r) {
+                    $unitFor[$r->product_id.'|'.($r->variant_id ?? '')] = (float) $r->q > 0 ? (float) $r->v / (float) $r->q : 0;
+                }
                 $items = $sale->items->map(fn ($it): array => [
                     'product_id' => $it->product_id,
                     'variant_id' => $it->variant_id,
                     'warehouse_id' => $sale->warehouse_id,
                     'qty' => (float) $it->qty,
+                    'unit_cost' => $unitFor[$it->product_id.'|'.($it->variant_id ?? '')] ?? (float) ($it->cost_price ?? 0),
                 ])->all();
 
                 // Wrapped, not swallowed (report item 26): a failure here must reach the operator as
