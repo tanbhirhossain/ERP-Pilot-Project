@@ -40,6 +40,13 @@ class DepartmentController extends Controller
         return redirect()->route('hrm.departments.index')->with('success', 'Department created.');
     }
 
+    // SQA-004 — these masters have no dedicated show page (rows link straight to edit),
+    // so a bare GET used to 405. Redirect to edit; implicit binding still 404s unknown ids.
+    public function show(Department $department): RedirectResponse
+    {
+        return redirect()->route('hrm.departments.edit', $department);
+    }
+
     public function edit(Department $department): Response
     {
         return Inertia::render('HRM::Departments/Edit', ['department' => ['id' => $department->id, 'name' => $department->name, 'code' => $department->code, 'description' => $department->description, 'parent_id' => $department->parent_id, 'is_active' => $department->is_active], 'parentOptions' => $this->svc->options(null, 100)]);

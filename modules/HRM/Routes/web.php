@@ -57,6 +57,7 @@ Route::middleware(['web', 'auth'])->prefix('hrm')->name('hrm.')->group(function 
     Route::get('departments', [DepartmentController::class, 'index'])->middleware(PermissionMiddleware::class.':hrm.departments.view')->name('departments.index');
     Route::get('departments/create', [DepartmentController::class, 'create'])->middleware(PermissionMiddleware::class.':hrm.departments.view')->name('departments.create');
     Route::post('departments', [DepartmentController::class, 'store'])->middleware(PermissionMiddleware::class.':hrm.departments.manage')->name('departments.store');
+    Route::get('departments/{department}', [DepartmentController::class, 'show'])->middleware(PermissionMiddleware::class.':hrm.departments.view')->name('departments.show'); // SQA-004
     Route::get('departments/{department}/edit', [DepartmentController::class, 'edit'])->middleware(PermissionMiddleware::class.':hrm.departments.view')->name('departments.edit');
     Route::put('departments/{department}', [DepartmentController::class, 'update'])->middleware(PermissionMiddleware::class.':hrm.departments.manage')->name('departments.update');
     Route::delete('departments/{department}', [DepartmentController::class, 'destroy'])->middleware(PermissionMiddleware::class.':hrm.departments.manage')->name('departments.destroy');
@@ -65,6 +66,7 @@ Route::middleware(['web', 'auth'])->prefix('hrm')->name('hrm.')->group(function 
     Route::get('designations', [DesignationController::class, 'index'])->middleware(PermissionMiddleware::class.':hrm.designations.view')->name('designations.index');
     Route::get('designations/create', [DesignationController::class, 'create'])->middleware(PermissionMiddleware::class.':hrm.designations.view')->name('designations.create');
     Route::post('designations', [DesignationController::class, 'store'])->middleware(PermissionMiddleware::class.':hrm.designations.manage')->name('designations.store');
+    Route::get('designations/{designation}', [DesignationController::class, 'show'])->middleware(PermissionMiddleware::class.':hrm.designations.view')->name('designations.show'); // SQA-004
     Route::get('designations/{designation}/edit', [DesignationController::class, 'edit'])->middleware(PermissionMiddleware::class.':hrm.designations.view')->name('designations.edit');
     Route::put('designations/{designation}', [DesignationController::class, 'update'])->middleware(PermissionMiddleware::class.':hrm.designations.manage')->name('designations.update');
     Route::delete('designations/{designation}', [DesignationController::class, 'destroy'])->middleware(PermissionMiddleware::class.':hrm.designations.manage')->name('designations.destroy');

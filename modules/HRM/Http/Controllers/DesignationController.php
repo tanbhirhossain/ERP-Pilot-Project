@@ -41,6 +41,12 @@ class DesignationController extends Controller
         return redirect()->route('hrm.designations.index')->with('success', 'Designation created.');
     }
 
+    // SQA-004 — same missing-show pattern as departments: redirect to edit, 404 on unknown id.
+    public function show(Designation $designation): RedirectResponse
+    {
+        return redirect()->route('hrm.designations.edit', $designation);
+    }
+
     public function edit(Designation $designation): Response
     {
         return Inertia::render('HRM::Designations/Edit', ['designation' => ['id' => $designation->id, 'name' => $designation->name, 'code' => $designation->code, 'description' => $designation->description, 'department_id' => $designation->department_id, 'grade' => $designation->grade, 'level' => $designation->level, 'is_active' => $designation->is_active], 'departmentOptions' => $this->deptSvc->options(null, 200)]);
