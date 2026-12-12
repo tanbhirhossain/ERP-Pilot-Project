@@ -10,6 +10,8 @@ use Modules\ACCOUNTS\DTO\JournalData;
 use Modules\ACCOUNTS\Interfaces\JournalRepositoryInterface;
 use Modules\ACCOUNTS\Models\Account;
 use Modules\ACCOUNTS\Models\AccountLedger;
+use Modules\ACCOUNTS\Models\Bank;
+use Modules\ACCOUNTS\Models\BankTransaction;
 use Modules\ACCOUNTS\Models\FiscalPeriod;
 use Modules\ACCOUNTS\Models\FiscalYear;
 use Modules\ACCOUNTS\Models\Journal;
@@ -156,6 +158,11 @@ class JournalService
             }
             $journal->update($postUpdate);
 
+            // SQA-104 — every bank line posted drops a pending book transaction for the
+            // reconciler to match against the imported statement. Without this the rec
+            // screen's book side only ever held seeded rows.
+            $this->syncBankTransactions($journal);
+
             // auto-create AP/AR if partner linked and type indicates
             $this->syncPayableReceivable($journal);
 
@@ -227,6 +234,10 @@ class JournalService
                     'balance_after' => $currentBalance + $delta, 'reference_no' => $voidJournal->journal_no,
                 ]);
             }
+
+            // SQA-104 — the reversal moves bank money too, so it gets its own pending book
+            // transaction (void() bypasses post(), hence the explicit sync).
+            $this->syncBankTransactions($voidJournal);
 
             // The ledger is reversed; the subledger goes with it, or the whole void rolls back.
             $this->reverseSubledger($journal);
@@ -377,6 +388,42 @@ class JournalService
             if ($account->is_group) {
                 throw new \DomainException("Account {$account->code} is a group header — post to a child account.");
             }
+        }
+    }
+
+    /**
+     * Book-side rows for bank reconciliation, one per journal line through a bank-linked
+     * COA account. A bank debit is money in (deposit), a bank credit is money out
+     * (withdrawal); zero lines move nothing and match nothing. Pending until the
+     * reconciler pairs them with imported statement lines.
+     */
+    private function syncBankTransactions(Journal $journal): void
+    {
+        $journal->loadMissing('lines');
+        $bankByAccount = Bank::whereIn('account_id', $journal->lines->pluck('account_id')->unique()->all())
+            ->pluck('id', 'account_id');
+
+        foreach ($journal->lines as $line) {
+            $bankId = $bankByAccount[$line->account_id] ?? null;
+            if ($bankId === null) {
+                continue;
+            }
+            $debit = (float) $line->debit;
+            $credit = (float) $line->credit;
+            if (abs($debit) < 0.005 && abs($credit) < 0.005) {
+                continue;
+            }
+
+            BankTransaction::create([
+                'bank_id' => $bankId,
+                'journal_id' => $journal->id,
+                'type' => $debit >= $credit ? 'deposit' : 'withdrawal',
+                'amount' => $debit >= $credit ? $debit : $credit,
+                'reference_no' => $journal->journal_no,
+                'transaction_date' => $journal->journal_date->format('Y-m-d'),
+                'status' => 'pending',
+                'description' => $line->description ?: $journal->narration,
+            ]);
         }
     }
 
