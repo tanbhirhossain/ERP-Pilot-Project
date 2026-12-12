@@ -7,6 +7,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Plus, Trash2 } from 'lucide-vue-next';
 import AdminLayout from '@core/Layouts/AdminLayout.vue';
 import FormSection from '@core/Components/FormSection.vue';
+import FormActions from '@core/Components/FormActions.vue';
 import FormField from '@core/Components/FormField.vue';
 import SearchableSelect from '@core/Components/SearchableSelect.vue';
 import { computed } from 'vue';
@@ -77,7 +78,7 @@ function submit(){ form.post(route('purchase.returns.store')); }
           </div>
           <Button type="button" variant="outline" size="sm" @click="addItem"><Plus class="size-4"/> Add Item</Button>
         </div>
-        <FormActions submit-label="Create Return — {{ total.toFixed(2) }} BDT" :processing="form.processing" :dirty="form.isDirty" />
+        <FormActions :submit-label="'Create Return — ' + total.toFixed(2) + ' BDT'" :processing="form.processing" :dirty="form.isDirty" />
           </FormSection>
     </form>
     </div>

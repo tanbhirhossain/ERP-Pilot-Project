@@ -612,7 +612,7 @@ const errorCount = computed(() => Object.keys(form.errors).length);
                                         v-model.number="it.qty"
                                         type="number"
                                         :step="it.line_type === 'fixed_asset' ? 1 : 0.01"
-                                        min="0.01"
+                                        :min="it.line_type === 'fixed_asset' ? 1 : 0.01"
                                         class="text-right font-mono"
                                     />
                                 </FormField>
