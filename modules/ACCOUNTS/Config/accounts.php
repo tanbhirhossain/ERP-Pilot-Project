@@ -49,6 +49,9 @@ return [
         // because inventing an account is a change to somebody's accounting policy rather than a bug
         // fix, and the code should not make that choice on its own.
         'kit_output_code' => env('ACCOUNTS_KIT_OUTPUT_CODE'),
+        // SQA-078 — P&L legs for stock adjustment journals (Dr/Cr Inventory mirrors).
+        'adjustment_gain_code' => env('ACCOUNTS_ADJUSTMENT_GAIN_CODE', '4910'),
+        'adjustment_loss_code' => env('ACCOUNTS_ADJUSTMENT_LOSS_CODE', '5610'),
     ],
 
     'exports' => [
