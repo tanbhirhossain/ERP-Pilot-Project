@@ -88,6 +88,7 @@ const quoteForm = useForm({
 });
 
 function openQuote(vendorId?: number) {
+    quoteForm.reset();
     quoteForm.items = {};
     for (const l of lines.value) {
         quoteForm.items[String(l.id)] = '';
@@ -126,6 +127,7 @@ function saveQuote() {
         preserveScroll: true,
         onSuccess: () => {
             quoting.value = false;
+            quoteForm.reset();
         },
     });
 }
