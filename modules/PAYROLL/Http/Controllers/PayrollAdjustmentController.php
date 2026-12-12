@@ -24,12 +24,17 @@ final class PayrollAdjustmentController extends Controller
 
     public function store(Request $request, PayrollAdjustmentService $adjustments): RedirectResponse
     {
+        // Codes are stored uppercased: normalize before validation so the unique check is case-safe.
+        if ($request->filled('code')) {
+            $request->merge(['code' => strtoupper((string) $request->input('code'))]);
+        }
+        $codeTable = $request->input('adjustment_type') === 'deduction' ? 'salary_deduction_templates' : 'salary_benefit_templates';
         $data = $request->validate([
             'scope' => ['required', 'in:global,employee'],
             'adjustment_type' => ['required', 'in:benefit,deduction'],
             'employee_id' => ['required_if:scope,employee', 'nullable', 'exists:employees,employee_id'],
             'name' => ['required', 'string', 'max:150'],
-            'code' => ['required_if:scope,global', 'nullable', 'alpha_dash', 'max:40'],
+            'code' => ['required_if:scope,global', 'nullable', 'alpha_dash', 'max:40', Rule::unique($codeTable, 'code')],
             'calculation_type' => ['required', 'in:fixed,percentage'],
             'amount' => ['required', 'numeric', 'min:0', Rule::when($request->input('calculation_type') === 'percentage', ['max:100'])],
             'percentage_base' => ['nullable', 'in:basic,gross,house_rent,medical'],
