@@ -186,8 +186,12 @@ class GoodsReceiptService
             // 1) Reverse stock OUT (deduct what was added)
             if (app()->bound(InventoryStockProviderInterface::class)) {
                 $provider = app(InventoryStockProviderInterface::class);
-                $items = $receipt->items->map(fn ($it) => ['product_id' => $it->product_id, 'variant_id' => $it->variant_id, 'warehouse_id' => $receipt->warehouse_id, 'qty' => (float) $it->qty])->toArray();
-                $provider->deductStock($items, $receipt->receipt_no, 'purchase_receipt_void');
+                // SQA-057 — reverse at the receipt's own NET unit cost (same basis as post()),
+                // so the stock value returns to exactly pre-receipt. Reversal semantics live in
+                // StockService::move() via the reversal flag (own-layers-first for FIFO, exact
+                // average-unwind otherwise).
+                $items = $receipt->items->map(fn ($it) => ['product_id' => $it->product_id, 'variant_id' => $it->variant_id, 'warehouse_id' => $receipt->warehouse_id, 'qty' => (float) $it->qty, 'unit_cost' => $this->netUnitCost($it)])->toArray();
+                $provider->reverseStock($items, $receipt->receipt_no, 'purchase_receipt_void');
             }
             if (! empty($receipt->grni_journal_id) && app()->bound(AccountsPostingProviderInterface::class)) {
                 try {

@@ -99,6 +99,22 @@ class StockService
                     $layers = $named->concat($layers->reject(fn ($l) => (string) $l->lot_no === $namedLot))->values();
                 }
 
+                // SQA-057 — a reversal consumes its OWN receipt's layers first. Plain FIFO order
+                // would eat older layers at other costs and orphan this receipt's, so the value
+                // relieved would not be the value received. Whatever the receipt's own layers
+                // cannot cover (sold since) falls through to oldest-first below.
+                if ($dto->reversal && $dto->referenceNo !== null && $dto->referenceNo !== '') {
+                    $ownMoveIds = StockMove::where('reference_no', $dto->referenceNo)
+                        ->where('direction', 'in')
+                        ->where('product_id', $dto->productId)
+                        ->where('warehouse_id', $dto->warehouseId)
+                        ->pluck('id')->all();
+                    if ($ownMoveIds !== []) {
+                        $own = $layers->filter(fn ($l) => in_array($l->stock_move_id, $ownMoveIds))->values();
+                        $layers = $own->concat($layers->reject(fn ($l) => in_array($l->stock_move_id, $ownMoveIds)))->values();
+                    }
+                }
+
                 $available = (float) $layers->sum('qty_remaining');
                 if ($available < $needed && ! $allowNegative) {
                     throw new \DomainException("FIFO insufficient stock for {$product?->name} ({$product?->sku}) in {$warehouse?->name}. FIFO available: {$available}, requested: {$qty}");
@@ -238,8 +254,26 @@ class StockService
                         $combinedQty = (float) $stock->qty_on_hand + $qty;
                         $newAvg = $combinedQty > 0 ? ($oldValue + $newValue) / $combinedQty : (float) $dto->unitCost;
                         $stock->avg_cost = $newAvg;
+                        $stock->total_value = $newOnHand * (float) $stock->avg_cost;
+                    } elseif ($dto->reversal && (float) $dto->unitCost > 0) {
+                        // SQA-057 — a reversal unwinds the average at the receipt's own unit cost,
+                        // restoring the pre-receipt value exactly. Relieving at the (already
+                        // diluted) average instead would leave a permanent residue per
+                        // receive+void cycle. Guard: never relieve more value than the shelf
+                        // holds — intervening sales commingle the receipt beyond identification,
+                        // and then average relief stands.
+                        $exactTotal = (float) $stock->qty_on_hand * (float) $stock->avg_cost - $qty * (float) $dto->unitCost;
+                        if ($exactTotal >= -0.005 && $newOnHand > 0) {
+                            $stock->avg_cost = $exactTotal / $newOnHand;
+                            $stock->total_value = $exactTotal;
+                        } elseif ($exactTotal >= -0.005) {
+                            $stock->total_value = 0;
+                        } else {
+                            $stock->total_value = $newOnHand * (float) $stock->avg_cost;
+                        }
+                    } else {
+                        $stock->total_value = $newOnHand * (float) $stock->avg_cost;
                     }
-                    $stock->total_value = $newOnHand * (float) $stock->avg_cost;
                 }
                 $stock->qty_on_hand = $newOnHand;
                 $stock->qty_available = $newOnHand - (float) $stock->qty_reserved;
