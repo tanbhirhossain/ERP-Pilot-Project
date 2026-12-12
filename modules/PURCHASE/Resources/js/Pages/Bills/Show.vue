@@ -14,7 +14,7 @@ import StaticTable from '@core/Components/StaticTable.vue';
 import { confirmDialog, promptDialog } from '@core/Composables/useConfirm';
 const props = defineProps<{ bill: VendorBill; canPay: boolean; paymentAccounts: { value: number; label: string }[] }>();
 const page = usePage() as any;
-const paymentError = computed(() => page.props.flash?.error || Object.values(pay.errors)[0]);
+const paymentError = computed(() => Object.values(pay.errors)[0]);
 const pay = useForm({ amount: '', payment_date: new Date().toISOString().slice(0,10), method: 'cash', bank_id: null as number | null, reference_no: '' });
 function tone(s:string){ if(s==='posted') return 'success'; if(s==='draft') return 'warning'; if(s==='paid') return 'success'; return 'neutral'; }
 function submitPay(){ pay.transform(data => ({ ...data, bank_id: data.method === 'cash' ? null : data.bank_id })).post(route('purchase.bills.pay', props.bill.id), { preserveScroll: true }); }
@@ -31,6 +31,8 @@ async function voidPay(p: any){ const reason = await promptDialog({ title: `Void
       :icon="FileText"
     >
     <div class="space-y-4">
+      <p v-if="page.props.flash?.error" role="alert" class="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-2 text-sm text-destructive">{{ page.props.flash.error }}</p>
+      <p v-if="page.props.flash?.success" role="status" class="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-sm text-emerald-700 dark:text-emerald-400">{{ page.props.flash.success }}</p>
       <div class="bg-card border rounded-xl shadow-sm p-4">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
