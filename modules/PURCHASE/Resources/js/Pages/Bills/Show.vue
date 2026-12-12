@@ -11,12 +11,15 @@ import { computed } from 'vue';
 import SearchableSelect from '@core/Components/SearchableSelect.vue';
 import { FileText } from 'lucide-vue-next';
 import StaticTable from '@core/Components/StaticTable.vue';
+import { confirmDialog } from '@core/Composables/useConfirm';
 const props = defineProps<{ bill: VendorBill; canPay: boolean; paymentAccounts: { value: number; label: string }[] }>();
 const page = usePage() as any;
 const paymentError = computed(() => page.props.flash?.error || Object.values(pay.errors)[0]);
 const pay = useForm({ amount: '', payment_date: new Date().toISOString().slice(0,10), method: 'cash', bank_id: null as number | null, reference_no: '' });
 function tone(s:string){ if(s==='posted') return 'success'; if(s==='draft') return 'warning'; if(s==='paid') return 'success'; return 'neutral'; }
 function submitPay(){ pay.transform(data => ({ ...data, bank_id: data.method === 'cash' ? null : data.bank_id })).post(route('purchase.bills.pay', props.bill.id), { preserveScroll: true }); }
+async function postBill(){ if (await confirmDialog('Post this bill? The AP journal (GRNI/VAT) will be created.')) router.post(route('purchase.bills.post', props.bill.id)); }
+async function voidBill(){ if (await confirmDialog('Void this bill? The AP journal will be voided.')) router.post(route('purchase.bills.void', props.bill.id)); }
 </script>
 <template>
   <AdminLayout :breadcrumbs="[{ title: 'Purchase' }, { title: 'Vendor Bills', href: route('purchase.bills.index') }, { title: bill.bill_no }]">
@@ -37,8 +40,8 @@ function submitPay(){ pay.transform(data => ({ ...data, bank_id: data.method ===
           <div class="flex gap-2">
             <Link :href="route('purchase.bills.edit', bill.id)"><Button variant="outline" size="sm">Edit</Button></Link>
             <a :href="route('core.documents.pdf', { type: 'bill', id: bill.id })" target="_blank"><Button variant="outline" size="sm">⬇ PDF</Button></a>
-            <Button v-if="bill.status==='draft'" size="sm" @click="router.post(route('purchase.bills.post', bill.id))">Post — AP</Button>
-            <Button v-if="bill.status==='posted'" size="sm" variant="destructive" @click="router.post(route('purchase.bills.void', bill.id))">Void — Reverse AP</Button>
+            <Button v-if="bill.status==='draft'" size="sm" @click="postBill">Post — AP</Button>
+            <Button v-if="bill.status==='posted'" size="sm" variant="destructive" @click="voidBill">Void — Reverse AP</Button>
             <Link v-if="bill.status==='posted'" :href="route('purchase.returns.create', { bill_id: bill.id })"><Button size="sm" variant="outline">Return / Debit Note</Button></Link>
           </div>
         </div>
