@@ -396,6 +396,11 @@ class JournalService
      * COA account. A bank debit is money in (deposit), a bank credit is money out
      * (withdrawal); zero lines move nothing and match nothing. Pending until the
      * reconciler pairs them with imported statement lines.
+     *
+     * SQA-114 — this is also the single writer of the bank's running balance. Every flow
+     * that moves bank money posts a journal (payments, receipts, payroll, POS day-end,
+     * openings, voids), so moving the balance here keeps the subledger in step with the
+     * GL by construction — no flow can forget, and no flow may move it directly.
      */
     private function syncBankTransactions(Journal $journal): void
     {
@@ -413,17 +418,23 @@ class JournalService
             if (abs($debit) < 0.005 && abs($credit) < 0.005) {
                 continue;
             }
+            $isDeposit = $debit >= $credit;
 
             BankTransaction::create([
                 'bank_id' => $bankId,
                 'journal_id' => $journal->id,
-                'type' => $debit >= $credit ? 'deposit' : 'withdrawal',
-                'amount' => $debit >= $credit ? $debit : $credit,
+                'type' => $isDeposit ? 'deposit' : 'withdrawal',
+                'amount' => $isDeposit ? $debit : $credit,
                 'reference_no' => $journal->journal_no,
                 'transaction_date' => $journal->journal_date->format('Y-m-d'),
                 'status' => 'pending',
                 'description' => $line->description ?: $journal->narration,
             ]);
+
+            // Atomic single-statement UPDATEs: concurrent postings cannot lose each other.
+            $isDeposit
+                ? Bank::whereKey($bankId)->increment('current_balance', $debit)
+                : Bank::whereKey($bankId)->decrement('current_balance', $credit);
         }
     }
 

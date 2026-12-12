@@ -39,7 +39,10 @@ class BankService
         // SQA-061 — the form only asks for an opening balance, so a new bank must start
         // there. Without this current_balance kept the column default 0 while the bank
         // supposedly held the opening funds.
-        $data['current_balance'] ??= $data['opening_balance'] ?? 0;
+        // SQA-114 — current_balance is derived, never set: it starts at zero and the opening
+        // journal below brings it to the opening via the posting hook. Seeding it here as
+        // well would double-count the opening.
+        $data['current_balance'] = 0;
 
         return DB::transaction(function () use ($data): Bank {
             $bank = $this->repo->create($data);
