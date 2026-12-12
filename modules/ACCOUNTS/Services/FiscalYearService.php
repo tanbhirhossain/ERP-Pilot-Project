@@ -49,7 +49,15 @@ class FiscalYearService
         }
 
         return DB::transaction(function () use ($fy): FiscalYear {
-            $drafts = Journal::where('fiscal_year_id', $fy->id)->where('status', 'draft')->exists();
+            // SQA-097 — drafts linked to this year block the close, and so do *unlinked* drafts
+            // dated inside it: manual journals were created and posted with fiscal_year_id NULL,
+            // so the link-only guard waved FY4 through with live drafts inside.
+            $from = $fy->start_date->format('Y-m-d');
+            $to = $fy->end_date->format('Y-m-d');
+            $drafts = Journal::where('status', 'draft')
+                ->where(fn ($q) => $q->where('fiscal_year_id', $fy->id)
+                    ->orWhere(fn ($q2) => $q2->whereNull('fiscal_year_id')->whereBetween('journal_date', [$from, $to])))
+                ->exists();
             if ($drafts) {
                 throw new \DomainException('Cannot close fiscal year with draft journals. Post or void them first.');
             }

@@ -42,6 +42,14 @@ class JournalService
         $this->assertFiscalOpen($data['journal_date'] ?? now()->toDateString());
         $this->assertAccountsPosting($data['lines'] ?? []);
         $this->assertBalanced($data['lines'] ?? []);
+        // SQA-097 — the DTO path resolves the fiscal slot by date but the manual path did not,
+        // leaving every hand-entered journal with fiscal_year_id NULL and invisible to the
+        // year-end draft guard. Resolve unless the caller already placed it.
+        if (empty($data['fiscal_year_id'])) {
+            $fy = $this->resolveFiscalYear($data['journal_date'] ?? now()->toDateString());
+            $data['fiscal_year_id'] = $fy?->id;
+            $data['fiscal_period_id'] = $data['fiscal_period_id'] ?? ($fy ? $this->resolvePeriod($fy, $data['journal_date'] ?? now()->toDateString())?->id : null);
+        }
 
         try {
             return $this->repo->create($this->withTotalsFromLines($data));
@@ -137,7 +145,16 @@ class JournalService
                 ]);
             }
 
-            $journal->update(['status' => 'posted', 'posted_by' => auth()->id(), 'posted_at' => now()]);
+            // SQA-097 — stamp the fiscal slot at posting when the draft predates the create()
+            // fix: a posted journal with fiscal_year_id NULL would otherwise stay invisible to
+            // year-scoped guards and reports forever.
+            $postUpdate = ['status' => 'posted', 'posted_by' => auth()->id(), 'posted_at' => now()];
+            if ($journal->fiscal_year_id === null) {
+                $postFy = $this->resolveFiscalYear($journal->journal_date->format('Y-m-d'));
+                $postUpdate['fiscal_year_id'] = $postFy?->id;
+                $postUpdate['fiscal_period_id'] = $journal->fiscal_period_id ?? ($postFy ? $this->resolvePeriod($postFy, $journal->journal_date->format('Y-m-d'))?->id : null);
+            }
+            $journal->update($postUpdate);
 
             // auto-create AP/AR if partner linked and type indicates
             $this->syncPayableReceivable($journal);
