@@ -119,7 +119,7 @@ class RosterOvertimeRepository implements RosterOvertimeRepositoryInterface
 
     private function sortable(): array
     {
-        return ['id' => 'roster_overtimes.id', 'overtime_date' => 'roster_overtimes.overtime_date', 'hours' => 'roster_overtimes.hours', 'overtime_type' => 'roster_overtimes.overtime_type', 'status' => 'roster_overtimes.status', 'created_at' => 'roster_overtimes.created_at'];
+        return ['id' => 'roster_overtimes.id', 'employee_id' => 'roster_overtimes.employee_id', 'overtime_date' => 'roster_overtimes.overtime_date', 'hours' => 'roster_overtimes.hours', 'overtime_type' => 'roster_overtimes.overtime_type', 'status' => 'roster_overtimes.status', 'created_at' => 'roster_overtimes.created_at'];
     }
 
     private function filters(): array

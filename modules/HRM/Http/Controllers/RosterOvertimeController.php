@@ -58,7 +58,7 @@ final class RosterOvertimeController extends Controller
         }
         $dt = DataTableQuery::fromRequest(
             $request,
-            ['id', 'overtime_date', 'hours', 'created_at'],
+            ['id', 'employee_id', 'overtime_date', 'hours', 'created_at'],
             ['employee_id', 'department_id', 'designation_id', 'date_from', 'date_to'],
         );
         $page = $this->service->attendanceApprovalQueue($dt, $kind, $scope);
