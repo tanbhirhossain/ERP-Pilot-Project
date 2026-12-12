@@ -5,6 +5,7 @@ namespace Modules\PAYROLL\Http\Controllers;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Modules\CORE\Support\PaginatedResource;
@@ -30,7 +31,7 @@ final class PayrollAdjustmentController extends Controller
             'name' => ['required', 'string', 'max:150'],
             'code' => ['required_if:scope,global', 'nullable', 'alpha_dash', 'max:40'],
             'calculation_type' => ['required', 'in:fixed,percentage'],
-            'amount' => ['required', 'numeric', 'min:0'],
+            'amount' => ['required', 'numeric', 'min:0', Rule::when($request->input('calculation_type') === 'percentage', ['max:100'])],
             'percentage_base' => ['nullable', 'in:basic,gross,house_rent,medical'],
             'effective_from' => ['required', 'date'],
             'effective_to' => ['nullable', 'date', 'after_or_equal:effective_from'],
