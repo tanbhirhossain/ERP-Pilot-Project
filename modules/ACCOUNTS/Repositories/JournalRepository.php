@@ -121,7 +121,10 @@ class JournalRepository implements JournalRepositoryInterface
         $pref = strtoupper($prefix).'-';
 
         return DB::transaction(function () use ($pref, $pad): string {
-            $last = Journal::where('journal_no', 'like', $pref.'%')->lockForUpdate()->orderByDesc('id')->value('journal_no');
+            // Soft-deleted rows still occupy their journal_no under the UNIQUE index, so the
+            // next number must exceed every number ever issued — otherwise deleting the
+            // latest draft bricks all future numbering with a deterministic collision.
+            $last = Journal::withTrashed()->where('journal_no', 'like', $pref.'%')->lockForUpdate()->orderByDesc('id')->value('journal_no');
             $n = $last ? ((int) substr($last, strlen($pref)) + 1) : 1;
 
             return $pref.str_pad((string) $n, $pad, '0', STR_PAD_LEFT);

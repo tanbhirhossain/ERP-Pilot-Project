@@ -69,7 +69,7 @@ class FiscalYearService
                 $lines = [];
                 // aggregate net per account from ledger lines in FY range
                 foreach ($pnlAccounts as $acc) {
-                    $bal = DB::table('acc_ledger_lines as l')
+                    $bal = DB::table('acc_account_ledger as l')
                         ->join('acc_journals as j', 'j.id', '=', 'l.journal_id')
                         ->where('l.account_id', $acc->id)->where('j.status', 'posted')
                         ->whereBetween('j.journal_date', [$fy->start_date->format('Y-m-d'), $fy->end_date->format('Y-m-d')])
