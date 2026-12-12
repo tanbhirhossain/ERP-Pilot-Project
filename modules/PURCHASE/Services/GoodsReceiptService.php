@@ -101,7 +101,8 @@ class GoodsReceiptService
 
             if (app()->bound(InventoryStockProviderInterface::class)) {
                 $provider = app(InventoryStockProviderInterface::class);
-                $items = $receipt->items->map(fn ($it) => ['product_id' => $it->product_id, 'variant_id' => $it->variant_id, 'warehouse_id' => $receipt->warehouse_id, 'qty' => (float) $it->qty, 'unit_cost' => (float) $it->unit_price])->toArray();
+                $orderUoms = $receipt->order_id ? PurchaseOrderItem::where('order_id', $receipt->order_id)->pluck('uom_id', 'id') : collect();
+                $items = $receipt->items->map(fn ($it) => ['product_id' => $it->product_id, 'variant_id' => $it->variant_id, 'warehouse_id' => $receipt->warehouse_id, 'qty' => (float) $it->qty, 'unit_cost' => (float) $it->unit_price, 'uom_id' => ($it->order_item_id ? ($orderUoms[$it->order_item_id] ?? null) : null) ?? $it->product?->uom_id])->toArray();
                 $provider->restock($items, $receipt->receipt_no, 'purchase_receipt');
             }
             if ($receipt->order_id) {

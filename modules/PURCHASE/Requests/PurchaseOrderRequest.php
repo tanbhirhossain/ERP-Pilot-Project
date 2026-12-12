@@ -22,6 +22,7 @@ class PurchaseOrderRequest extends FormRequest
             'notes' => ['nullable', 'string', 'max:2000'],
             'items' => ['required', 'array', 'min:1', 'max:100'],
             'items.*.product_id' => ['required', 'exists:inventory_products,id'],
+        'items.*.uom_id' => ['nullable', 'exists:inventory_uoms,id'],
             'items.*.variant_id' => ['nullable', 'exists:inventory_product_variants,id'],
             'items.*.qty' => ['required', 'numeric', 'min:0.01'],
             'items.*.unit_price' => ['required', 'numeric', 'min:0'],

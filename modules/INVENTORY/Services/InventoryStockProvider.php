@@ -85,6 +85,7 @@ class InventoryStockProvider implements InventoryStockProviderInterface
                 locationId: $item['location_id'] ?? null,
                 qty: (float) $item['qty'],
                 direction: 'in',
+                uomId: isset($item['uom_id']) ? (int) $item['uom_id'] : null,
                 unitCost: $item['unit_cost'] ?? 0,
                 referenceType: $referenceType,
                 referenceNo: $referenceNo,

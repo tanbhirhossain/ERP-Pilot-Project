@@ -11,6 +11,7 @@ use Modules\CORE\Services\ActivityTimelineService;
 use Modules\CORE\Support\DataTableQuery;
 use Modules\CORE\Support\PaginatedResource;
 use Modules\PURCHASE\Models\PurchaseOrder;
+use Modules\INVENTORY\Models\Uom;
 use Modules\PURCHASE\Requests\PurchaseOrderRequest;
 use Modules\PURCHASE\Services\PurchaseOrderService;
 
@@ -33,7 +34,9 @@ class PurchaseOrderController extends Controller
 
     public function create(): Response
     {
-        return Inertia::render('PURCHASE::Orders/Create');
+        return Inertia::render('PURCHASE::Orders/Create', [
+            'uoms' => Uom::orderBy('name')->get(['id', 'name']),
+        ]);
     }
 
     public function store(PurchaseOrderRequest $r): RedirectResponse
@@ -50,6 +53,7 @@ class PurchaseOrderController extends Controller
         return Inertia::render('PURCHASE::Orders/Show', [
             'order' => $order,
             'activities' => $timeline->for($order),
+            'uoms' => Uom::orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -57,7 +61,10 @@ class PurchaseOrderController extends Controller
     {
         $order->load('items');
 
-        return Inertia::render('PURCHASE::Orders/Edit', ['order' => $order]);
+        return Inertia::render('PURCHASE::Orders/Edit', [
+            'order' => $order,
+            'uoms' => Uom::orderBy('name')->get(['id', 'name']),
+        ]);
     }
 
     public function update(PurchaseOrderRequest $r, PurchaseOrder $order): RedirectResponse

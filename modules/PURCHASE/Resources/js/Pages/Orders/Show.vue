@@ -10,7 +10,8 @@ import StatusBadge from '@core/Components/StatusBadge.vue';
 import { formatCurrency, formatDate } from '@core/Utils/format';
 import StaticTable from '@core/Components/StaticTable.vue';
 import { computed } from 'vue';
-const props = defineProps<{ order: PurchaseOrder; activities?: any[] }>();
+const props = defineProps<{ order: PurchaseOrder; activities?: any[]; uoms?: Array<{ id: number; name: string }> }>();
+const uomName = (id: unknown) => (props.uoms ?? []).find((u) => Number(u.id) === Number(id))?.name ?? '—';
 function tone(s:string){ if(s==='received') return 'success'; if(s==='confirmed') return 'info'; if(s==='draft') return 'warning'; if(s==='cancelled') return 'danger'; return 'neutral'; }
 /**
  * Assets skip the GRN entirely (PO → bill), so a pure-asset order offers no Receive button —
@@ -56,11 +57,12 @@ const hasGoodsLines = computed(() => (props.order.items ?? []).some((it: any) =>
             empty-title="No lines on this order"
             empty-description="Items ordered on this purchase order appear here."
         >
-            <thead><tr class="border-b text-muted-foreground"><th class="text-left py-2">Product</th><th class="text-right">Qty</th><th class="text-right">Recvd</th><th class="text-right">Price</th><th class="text-right">VAT%</th><th class="text-right">Total</th></tr></thead>
+            <thead><tr class="border-b text-muted-foreground"><th class="text-left py-2">Product</th><th class="text-right">Qty</th><th class="text-left">Unit</th><th class="text-right">Recvd</th><th class="text-right">Price</th><th class="text-right">VAT%</th><th class="text-right">Total</th></tr></thead>
             <tbody>
               <tr v-for="it in order.items" :key="it.id" class="border-b">
                 <td class="py-2"><div class="font-medium">{{ it.product_name }}</div><div class="text-xs text-muted-foreground font-mono">{{ it.sku }}</div></td>
                 <td class="text-right font-mono">{{ it.qty }}</td>
+                <td>{{ uomName(it.uom_id) }}</td>
                 <td class="text-right font-mono">{{ it.qty_received }}</td>
                 <td class="text-right font-mono">{{ formatCurrency(Number(it.unit_price)) }}</td>
                 <td class="text-right">{{ it.vat_rate }}%</td>
