@@ -26,6 +26,7 @@ use Modules\INVENTORY\Repositories\UomRepository;
 use Modules\INVENTORY\Repositories\WarehouseRepository;
 use Modules\INVENTORY\Services\InventoryStockProvider;
 use Modules\INVENTORY\Services\InventoryValuationProvider;
+use Modules\INVENTORY\Services\ValuationService;
 
 class INVENTORYServiceProvider extends ServiceProvider
 {
@@ -45,6 +46,10 @@ class INVENTORYServiceProvider extends ServiceProvider
         // Cross-module providers
         $this->app->bind(InventoryStockProviderInterface::class, InventoryStockProvider::class);
         $this->app->bind(InventoryValuationProviderInterface::class, InventoryValuationProvider::class);
+        // SQA-086 — ValuationService was never bound, so every `app()->bound(ValuationService::class)`
+        // guard (invoice/delivery/POS FIFO snapshots) was dead and all COGS fell back to average
+        // while FIFO products relieved layer cost. Stateless: singleton is safe.
+        $this->app->singleton(ValuationService::class, ValuationService::class);
     }
 
     public function boot(): void
