@@ -6,6 +6,8 @@ import PageHeader from '@core/Components/PageHeader.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useConfirm } from '@core/Composables/useConfirm';
+const { confirm } = useConfirm();
 
 const p = defineProps<{
     preview: {
@@ -37,7 +39,10 @@ function runPreview() {
     upload.post(route('payroll.bank-accounts.preview'), { forceFormData: true });
 }
 
-function apply() {
+async function apply() {
+    const n = p.preview?.will_update.length ?? 0;
+    const ok = await confirm({ title: `Write ${n} salary record${n === 1 ? '' : 's'}?`, description: 'This rewrites live salary payment records (bank account numbers and payment methods). This cannot be undone.', confirmLabel: 'Write records', danger: true });
+    if (!ok) return;
     applying.value = true;
     router.post(route('payroll.bank-accounts.apply'), {}, {
         onFinish: () => { applying.value = false; },
@@ -183,7 +188,7 @@ const cashTotal = computed(() => p.preview?.cash_rows ?? 0);
 
                     <div class="mt-5 flex items-center gap-3">
                         <Button :disabled="applying || p.preview.will_update.length === 0" @click="apply">
-                            {{ applying ? 'Writing…' : `Write ${p.preview.will_update.length} salary records` }}
+                            {{ applying ? 'Writing…' : `Write ${p.preview.will_update.length} salary record${p.preview.will_update.length === 1 ? '' : 's'}` }}
                         </Button>
                         <span class="text-xs text-muted-foreground">
                             This changes only payment method, bank name and account number. No salary
