@@ -11,7 +11,7 @@ import { computed } from 'vue';
 import SearchableSelect from '@core/Components/SearchableSelect.vue';
 import { FileText } from 'lucide-vue-next';
 import StaticTable from '@core/Components/StaticTable.vue';
-import { confirmDialog } from '@core/Composables/useConfirm';
+import { confirmDialog, promptDialog } from '@core/Composables/useConfirm';
 const props = defineProps<{ bill: VendorBill; canPay: boolean; paymentAccounts: { value: number; label: string }[] }>();
 const page = usePage() as any;
 const paymentError = computed(() => page.props.flash?.error || Object.values(pay.errors)[0]);
@@ -20,6 +20,7 @@ function tone(s:string){ if(s==='posted') return 'success'; if(s==='draft') retu
 function submitPay(){ pay.transform(data => ({ ...data, bank_id: data.method === 'cash' ? null : data.bank_id })).post(route('purchase.bills.pay', props.bill.id), { preserveScroll: true }); }
 async function postBill(){ if (await confirmDialog('Post this bill? The AP journal (GRNI/VAT) will be created.')) router.post(route('purchase.bills.post', props.bill.id)); }
 async function voidBill(){ if (await confirmDialog('Void this bill? The AP journal will be voided.')) router.post(route('purchase.bills.void', props.bill.id)); }
+async function voidPay(p: any){ const reason = await promptDialog({ title: `Void ${p.payment_no}?`, description: 'The payment journal will be reversed and the amount put back on the bill. A reason is required for the audit trail.' }); if (reason === null) return; router.post(route('purchase.bills.payments.void', p.id), { reason }, { preserveScroll: true }); }
 </script>
 <template>
   <AdminLayout :breadcrumbs="[{ title: 'Purchase' }, { title: 'Vendor Bills', href: route('purchase.bills.index') }, { title: bill.bill_no }]">
@@ -61,7 +62,7 @@ async function voidBill(){ if (await confirmDialog('Void this bill? The AP journ
       </div>
       <div v-if="bill.payments?.length" class="bg-card border rounded-xl shadow-sm p-4">
         <h3 class="font-semibold mb-2">Payments</h3>
-        <div v-for="p in bill.payments" :key="p.id" class="text-sm border-b py-1 flex justify-between"><span>{{ p.payment_no }} · {{ formatDate(p.payment_date) }} · {{ p.method }}</span><span class="font-mono font-bold">{{ formatCurrency(Number(p.amount)) }}</span></div>
+<div v-for="p in bill.payments" :key="p.id" class="text-sm border-b py-1 flex justify-between items-center"><span>{{ p.payment_no }} · {{ formatDate(p.payment_date) }} · {{ p.method }}<span v-if="p.status === 'void'" class="ml-1 text-xs text-destructive">(void)</span></span><span class="flex items-center gap-2"><span class="font-mono font-bold">{{ formatCurrency(Number(p.amount)) }}</span><Button v-if="p.status !== 'void' && canPay" size="sm" variant="destructive" @click="voidPay(p)">Void</Button></span></div>
       </div>
       <div v-if="bill.status==='posted' && bill.payment_status!=='paid' && canPay" class="bg-card border rounded-xl shadow-sm p-4">
         <h3 class="font-semibold mb-2 text-sm">Record Payment</h3>
