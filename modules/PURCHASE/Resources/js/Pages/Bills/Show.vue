@@ -20,6 +20,12 @@ function tone(s:string){ if(s==='posted') return 'success'; if(s==='draft') retu
 function submitPay(){ pay.transform(data => ({ ...data, bank_id: data.method === 'cash' ? null : data.bank_id })).post(route('purchase.bills.pay', props.bill.id), { preserveScroll: true }); }
 async function postBill(){ if (await confirmDialog('Post this bill? The AP journal (GRNI/VAT) will be created.')) router.post(route('purchase.bills.post', props.bill.id)); }
 async function voidBill(){ if (await confirmDialog('Void this bill? The AP journal will be voided.')) router.post(route('purchase.bills.void', props.bill.id)); }
+// SQA-069 — a posted debit note settles the bill's AP subledger but paid_amount is cash truth, so the
+// page must show outstanding net of returns. Without this the clerk sees the pre-return balance and tries
+// to pay money the server (correctly) refuses.
+const postedReturns = computed(() => (props.bill.returns ?? []).filter((r: any) => r.status === 'posted'));
+const returnsApplied = computed(() => postedReturns.value.reduce((s: number, r: any) => s + Number(r.total_amount), 0));
+const outstanding = computed(() => Number(props.bill.total_amount) - Number(props.bill.paid_amount) - returnsApplied.value);
 async function voidPay(p: any){ const reason = await promptDialog({ title: `Void ${p.payment_no}?`, description: 'The payment journal will be reversed and the amount put back on the bill. A reason is required for the audit trail.' }); if (reason === null) return; router.post(route('purchase.bills.payments.void', p.id), { reason }, { preserveScroll: true }); }
 </script>
 <template>
@@ -38,7 +44,7 @@ async function voidPay(p: any){ const reason = await promptDialog({ title: `Void
           <div>
             <h1 class="text-xl font-bold font-mono">{{ bill.bill_no }} <StatusBadge :label="bill.status" :tone="tone(bill.status)" class="ml-2"/> <StatusBadge :label="bill.payment_status" :tone="bill.payment_status==='paid'?'success':'warning'" class="ml-1"/></h1>
             <p class="text-sm text-muted-foreground">Vendor: {{ bill.vendor?.name }} · WH: {{ bill.warehouse?.name }} · {{ formatDate(bill.bill_date) }} <span v-if="bill.receipt">· GRN: {{ bill.receipt.receipt_no }}</span> <span v-if="bill.order">· PO: {{ bill.order.order_no }}</span></p>
-            <p class="text-sm">Total: <span class="font-mono font-bold">{{ formatCurrency(Number(bill.total_amount)) }}</span> · Paid: {{ formatCurrency(Number(bill.paid_amount)) }} <span v-if="bill.journal" class="text-xs text-muted-foreground">· Journal {{ bill.journal.journal_no }}</span></p>
+            <p class="text-sm">Total: <span class="font-mono font-bold">{{ formatCurrency(Number(bill.total_amount)) }}</span> · Paid: {{ formatCurrency(Number(bill.paid_amount)) }} <span v-if="returnsApplied > 0">· Less returns: {{ formatCurrency(returnsApplied) }} · Outstanding: <span class="font-mono font-bold">{{ formatCurrency(outstanding) }}</span></span> <span v-if="bill.journal" class="text-xs text-muted-foreground">· Journal {{ bill.journal.journal_no }}</span></p>
           </div>
           <div class="flex gap-2">
             <Link :href="route('purchase.bills.edit', bill.id)"><Button variant="outline" size="sm">Edit</Button></Link>
@@ -66,8 +72,13 @@ async function voidPay(p: any){ const reason = await promptDialog({ title: `Void
         <h3 class="font-semibold mb-2">Payments</h3>
 <div v-for="p in bill.payments" :key="p.id" class="text-sm border-b py-1 flex justify-between items-center"><span>{{ p.payment_no }} · {{ formatDate(p.payment_date) }} · {{ p.method }}<span v-if="p.status === 'void'" class="ml-1 text-xs text-destructive">(void)</span></span><span class="flex items-center gap-2"><span class="font-mono font-bold">{{ formatCurrency(Number(p.amount)) }}</span><Button v-if="p.status !== 'void' && canPay" size="sm" variant="destructive" @click="voidPay(p)">Void</Button></span></div>
       </div>
+      <div v-if="postedReturns.length" class="bg-card border rounded-xl shadow-sm p-4">
+        <h3 class="font-semibold mb-2">Returns applied</h3>
+        <div v-for="r in postedReturns" :key="r.id" class="text-sm border-b py-1 flex justify-between"><span>{{ r.return_no }} · {{ formatDate(r.return_date) }}</span><span class="font-mono font-bold">−{{ formatCurrency(Number(r.total_amount)) }}</span></div>
+      </div>
       <div v-if="bill.status==='posted' && bill.payment_status!=='paid' && canPay" class="bg-card border rounded-xl shadow-sm p-4">
         <h3 class="font-semibold mb-2 text-sm">Record Payment</h3>
+        <p class="text-xs text-muted-foreground mb-2">Outstanding after returns: <span class="font-mono font-bold">{{ formatCurrency(outstanding) }}</span></p>
         <p v-if="paymentError" role="alert" class="mb-3 text-sm text-destructive">{{ paymentError }}</p>
         <form class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3" @submit.prevent="submitPay">
           <div><label for="payment-amount" class="text-xs">Amount *</label><Input id="payment-amount" v-model="pay.amount" type="number" min="0.01" step="0.01" placeholder="0.00" required/></div>

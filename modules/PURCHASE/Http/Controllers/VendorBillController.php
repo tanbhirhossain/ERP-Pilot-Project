@@ -64,7 +64,7 @@ class VendorBillController extends Controller
 
     public function show(VendorBill $bill): Response
     {
-        $bill->load(['vendor', 'warehouse', 'order', 'receipt', 'items.product', 'payments', 'journal']);
+        $bill->load(['vendor', 'warehouse', 'order', 'receipt', 'items.product', 'payments', 'returns', 'journal']);
 
         return Inertia::render('PURCHASE::Bills/Show', [
             'bill' => $bill,

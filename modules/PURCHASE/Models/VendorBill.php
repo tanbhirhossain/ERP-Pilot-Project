@@ -57,6 +57,12 @@ class VendorBill extends Model
         return $this->hasMany(PurchasePayment::class, 'bill_id');
     }
 
+    /** Debit notes raised against this bill — the posted ones reduce its outstanding. */
+    public function returns(): HasMany
+    {
+        return $this->hasMany(PurchaseReturn::class, 'bill_id');
+    }
+
     /** Assets this bill capitalised — the rows a void must account for. */
     public function assets(): HasMany
     {
