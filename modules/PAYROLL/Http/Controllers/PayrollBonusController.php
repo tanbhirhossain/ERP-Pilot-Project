@@ -5,6 +5,7 @@ namespace Modules\PAYROLL\Http\Controllers;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Modules\CORE\Support\PaginatedResource;
@@ -27,7 +28,7 @@ final class PayrollBonusController extends Controller
     public function storePolicy(Request $request, PayrollBonusService $bonuses): RedirectResponse
     {
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:150'],
+            'name' => ['required', 'string', 'max:150', Rule::unique('festival_bonus_policies', 'name')],
             'calculation_type' => ['required', 'in:fixed,percentage'],
             'amount' => ['required', 'numeric', 'min:0'],
             'calculation_base' => ['required', 'in:basic,gross'],
