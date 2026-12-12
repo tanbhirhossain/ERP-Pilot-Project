@@ -15,6 +15,8 @@ const { confirm } = useConfirm();
 async function confirmOrder(){ if(await confirm({ title: `Confirm ${props.order.order_no}?`, description: 'This commits a vendor-facing order. Confirm only when the lines, quantities and prices are final.', confirmLabel: 'Confirm order', danger: true })) router.post(route('purchase.orders.confirm', props.order.id)); }
 async function approveOrder(){ if(await confirm({ title: `Approve ${props.order.order_no}?`, description: 'This approves a high-value order (≥50k threshold). The vendor commitment becomes final.', confirmLabel: 'Approve order', danger: true })) router.post(route('purchase.orders.approve', props.order.id)); }
 async function sendOrder(){ if(await confirm({ title: `Send ${props.order.order_no} to the vendor?`, description: 'This marks the order as sent to the vendor.', confirmLabel: 'Send to vendor', danger: false })) router.post(route('purchase.orders.send', props.order.id)); }
+async function cancelOrder(){ if(await confirm({ title: `Cancel ${props.order.order_no}?`, description: 'A cancelled order is dead: it can no longer be confirmed, received or billed. This cannot be undone.', confirmLabel: 'Cancel order', danger: true })) router.post(route('purchase.orders.cancel', props.order.id)); }
+async function deleteOrder(){ if(await confirm({ title: `Delete draft ${props.order.order_no}?`, description: 'The draft and its lines will be permanently deleted. This cannot be undone.', confirmLabel: 'Delete draft', danger: true })) router.delete(route('purchase.orders.destroy', props.order.id)); }
 const props = defineProps<{ order: PurchaseOrder; activities?: any[]; uoms?: Array<{ id: number; name: string }> }>();
 const uomName = (id: unknown) => (props.uoms ?? []).find((u) => Number(u.id) === Number(id))?.name ?? '—';
 function tone(s:string){ if(s==='received') return 'success'; if(s==='confirmed') return 'info'; if(s==='draft') return 'warning'; if(s==='cancelled') return 'danger'; return 'neutral'; }
@@ -48,6 +50,8 @@ const hasGoodsLines = computed(() => (props.order.items ?? []).some((it: any) =>
             <Button v-if="order.status==='draft'" size="sm" @click="confirmOrder">Confirm</Button>
             <Button v-if="['draft','sent'].includes(order.status)" size="sm" variant="outline" @click="approveOrder">Approve (≥50k)</Button>
             <Button v-if="order.status==='draft'" size="sm" variant="outline" @click="sendOrder">Send to Vendor</Button>
+            <Button v-if="!['received','cancelled'].includes(order.status)" size="sm" variant="outline" class="text-destructive hover:text-destructive" @click="cancelOrder">Cancel</Button>
+            <Button v-if="order.status==='draft'" size="sm" variant="ghost" class="text-destructive hover:text-destructive" @click="deleteOrder">Delete</Button>
             <Link v-if="['confirmed','partially_received'].includes(order.status) && hasGoodsLines" :href="route('purchase.receipts.create', { order_id: order.id })"><Button size="sm">Receive (GRN)</Button></Link>
             <Link v-if="['received','partially_received'].includes(order.status)" :href="route('purchase.bills.create', { order_id: order.id })"><Button size="sm" variant="outline">Create Bill</Button></Link>
             <Link v-if="order.status==='confirmed' && hasAssetLines" :href="route('purchase.bills.create_asset', { order_id: order.id })"><Button size="sm">Create Asset Bill</Button></Link>

@@ -12,14 +12,15 @@
         'Currency' => $doc->currency ?? 'BDT',
     ];
     $signatures = ['Prepared By', 'Approved By', 'Vendor Acceptance'];
+    $uoms = \Modules\INVENTORY\Models\Uom::pluck('name', 'id');
 @endphp
 @extends('core::documents.layout')
 @section('body')
     <table class="items">
         <thead>
             <tr>
-                <th width="4%">#</th><th>Description</th><th width="14%">SKU</th>
-                <th width="8%" class="r">Qty</th><th width="13%" class="r">Unit Price</th>
+                <th width="4%">#</th><th>Description</th><th width="12%">SKU</th>
+                <th width="8%" class="r">Qty</th><th width="9%">Unit</th><th width="12%" class="r">Unit Price</th>
                 <th width="11%" class="r">VAT</th><th width="14%" class="r">Line Total</th>
             </tr>
         </thead>
@@ -30,6 +31,7 @@
                     <td>{{ $line->product_name }}</td>
                     <td>{{ $line->sku }}</td>
                     <td class="r">{{ rtrim(rtrim(number_format((float) $line->qty, 2), '0'), '.') }}</td>
+                    <td>{{ $uoms[$line->uom_id] ?? '—' }}</td>
                     <td class="r">{{ number_format((float) $line->unit_price, 2) }}</td>
                     <td class="r">{{ number_format((float) $line->vat_amount, 2) }}</td>
                     <td class="r">{{ number_format((float) $line->line_total, 2) }}</td>
