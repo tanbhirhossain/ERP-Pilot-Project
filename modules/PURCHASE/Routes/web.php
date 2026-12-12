@@ -100,6 +100,7 @@ Route::middleware(['web', 'auth'])->prefix('purchase')->name('purchase.')->group
     Route::get('rfqs/create', [PurchaseRfqController::class, 'create'])->middleware(PermissionMiddleware::class.':purchase.rfq.manage')->name('rfqs.create');
     Route::post('rfqs', [PurchaseRfqController::class, 'store'])->middleware(PermissionMiddleware::class.':purchase.rfq.manage')->name('rfqs.store');
     Route::get('rfqs/{rfq}', [PurchaseRfqController::class, 'show'])->middleware(PermissionMiddleware::class.':purchase.rfq.view')->name('rfqs.show');
+Route::get('rfqs/{rfq}/edit', [PurchaseRfqController::class, 'edit'])->middleware(PermissionMiddleware::class.':purchase.rfq.manage')->name('rfqs.edit');
     Route::put('rfqs/{rfq}', [PurchaseRfqController::class, 'update'])->middleware(PermissionMiddleware::class.':purchase.rfq.manage')->name('rfqs.update');
     Route::delete('rfqs/{rfq}', [PurchaseRfqController::class, 'destroy'])->middleware(PermissionMiddleware::class.':purchase.rfq.manage')->name('rfqs.destroy');
     Route::post('rfqs/{rfq}/send', [PurchaseRfqController::class, 'send'])->middleware(PermissionMiddleware::class.':purchase.rfq.manage')->name('rfqs.send');
