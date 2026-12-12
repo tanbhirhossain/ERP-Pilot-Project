@@ -15,6 +15,7 @@ use Modules\SALES\Interfaces\SalesReturnRepositoryInterface;
 use Modules\SALES\Models\Invoice;
 use Modules\SALES\Models\InvoiceItem;
 use Modules\SALES\Models\SalesReturn;
+use Modules\SALES\Models\SalesReturnItem;
 
 class SalesReturnService
 {
@@ -49,6 +50,7 @@ class SalesReturnService
             $data['created_by'] = auth()->id();
             $items = $data['items'] ?? [];
             unset($data['items']);
+            $this->assertReturnableQuantities((int) $data['invoice_id'], $items);
             // compute totals
             $subtotal = 0;
             $vat = 0;
@@ -85,6 +87,9 @@ class SalesReturnService
 
         return DB::transaction(function () use ($ret): SalesReturn {
             $ret->load(['items.product', 'invoice']);
+            // A draft may have been creatable once and over-returned since by a sibling
+            // approval — re-check at the money-moving step, under the invoice lock.
+            $this->assertReturnableQuantities($ret->invoice_id, $ret->items->map(fn ($it) => ['invoice_item_id' => $it->invoice_item_id, 'qty' => (float) $it->qty])->all(), $ret->id);
             // 1) restock resalable items
             $resalable = $ret->items->where('condition', 'resalable');
             if ($resalable->isNotEmpty() && app()->bound(InventoryStockProviderInterface::class)) {
@@ -153,6 +158,34 @@ class SalesReturnService
         if (! $ret->isDraft()) {
             throw new \DomainException('Only draft can be deleted');
         } $ret->delete();
+    }
+
+    /**
+     * SQA-088 — lifetime returns per invoice line can never exceed what was invoiced.
+     * Without this, each approval restocked phantom stock and posted a credit note for
+     * goods the customer never bought. The invoice row lock serializes concurrent
+     * approvals so two drafts cannot both spend the same remaining units.
+     */
+    private function assertReturnableQuantities(int $invoiceId, array $items, ?int $ignoreReturnId = null): void
+    {
+        Invoice::whereKey($invoiceId)->lockForUpdate()->firstOrFail();
+        $lines = InvoiceItem::where('invoice_id', $invoiceId)->get(['id', 'product_name', 'qty'])->keyBy('id');
+        $used = SalesReturnItem::whereIn('return_id', SalesReturn::where('invoice_id', $invoiceId)->where('status', 'approved')->when($ignoreReturnId, fn ($q) => $q->where('id', '!=', $ignoreReturnId))->pluck('id'))
+            ->selectRaw('invoice_item_id, SUM(qty) AS q')->groupBy('invoice_item_id')->pluck('q', 'invoice_item_id');
+        foreach ($items as $it) {
+            $iid = $it['invoice_item_id'] ?? null;
+            $line = $lines->get($iid);
+            if (! $line) {
+                throw new \DomainException('Return line does not belong to the invoiced sale.');
+            }
+            $already = (float) ($used[$iid] ?? 0);
+            $asks = (float) ($it['qty'] ?? 0);
+            $invoiced = (float) $line->qty;
+            if ($already + $asks > $invoiced + 0.0001) {
+                $remaining = $invoiced - $already;
+                throw new \DomainException("Return exceeds invoiced quantity: \"{$line->product_name}\" invoiced {$invoiced}, already returned {$already} — remaining {$remaining}, this return asks {$asks}.");
+            }
+        }
     }
 
     private function nextNo(): string
