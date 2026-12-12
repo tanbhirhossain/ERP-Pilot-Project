@@ -117,6 +117,7 @@ function removeSlab(index: number): void {
 
 /** The last band has to be open-ended or the policy cannot cover the top of the income range. */
 const lastSlabOpen = computed(() => form.slabs.length > 0 && form.slabs[form.slabs.length - 1].upper_limit === '');
+const slabErrors = computed(() => Object.fromEntries(Object.entries(form.errors).filter(([k]) => k === /^slabs\.\d+$/.test(k))));
 
 /** A quick read of what the policy actually charges, at a few incomes. */
 const preview = computed(() => {
@@ -337,12 +338,15 @@ const modeLabel = (value: string): string => (value ?? '').replaceAll('_', ' ');
                     <Button type="button" size="sm" variant="ghost" class="text-muted-foreground hover:text-destructive" @click="removeSlab(index)">
                       <Trash2 class="size-3.5" />
                     </Button>
+                    <p v-if="form.errors['slabs.' + index + '.lower_limit']" class="col-span-4 text-xs text-destructive">{{ form.errors['slabs.' + index + '.lower_limit'] }}</p>
+                    <p v-if="form.errors['slabs.' + index + '.upper_limit']" class="col-span-4 text-xs text-destructive">{{ form.errors['slabs.' + index + '.upper_limit'] }}</p>
+                    <p v-if="form.errors['slabs.' + index + '.rate_percent']" class="col-span-4 text-xs text-destructive">{{ form.errors['slabs.' + index + '.rate_percent'] }}</p>
                   </div>
                   <p v-if="!lastSlabOpen" class="text-xs text-amber-600 dark:text-amber-400">
                     The final slab must have no upper limit, or income above it escapes tax entirely.
                   </p>
                   <p v-if="form.errors.slabs" class="text-xs text-destructive">{{ form.errors.slabs }}</p>
-                  <p v-if="form.errors['slabs.0.lower_limit']" class="text-xs text-destructive">{{ form.errors['slabs.0.lower_limit'] }}</p>
+                  <p v-for="(msg, key) in slabErrors" :key="key" class="text-xs text-destructive">{{ msg }}</p>
                 </div>
               </div>
 
