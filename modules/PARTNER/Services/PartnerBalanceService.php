@@ -14,9 +14,20 @@ class PartnerBalanceService
 {
     public function recalculate(Partner $partner): Partner
     {
-        // Phase 1: balance = opening_balance (no transactions yet)
-        // Future: $balance = DB::table('accounts_voucher_lines')->where('partner_id', $partner->id)->sum(DB::raw('debit - credit'));
-        $partner->update(['current_balance' => $partner->opening_balance]);
+        // SQA-059 (Phase 3): balance from posted documents — opening + bills − payments − returns.
+        // Same basis as the incremental adjustBalance() calls in the purchase flows, so a
+        // recalculation always agrees with the running balance. Vendor-side only: customer (AR)
+        // documents live in the sales flows and are untouched here.
+        if ($partner->type !== 'vendor') {
+            // No customer-side document flows maintain this yet — the opening is the balance.
+            $partner->update(['current_balance' => $partner->opening_balance]);
+
+            return $partner->fresh();
+        }
+        $bills = (float) DB::table('purchase_bills')->where('vendor_id', $partner->id)->where('status', 'posted')->sum('total_amount');
+        $payments = (float) DB::table('purchase_payments')->where('vendor_id', $partner->id)->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', 'void'))->sum('amount');
+        $returns = (float) DB::table('purchase_returns')->where('vendor_id', $partner->id)->where('status', 'posted')->sum('total_amount');
+        $partner->update(['current_balance' => (float) $partner->opening_balance + $bills - $payments - $returns]);
 
         return $partner->fresh();
     }

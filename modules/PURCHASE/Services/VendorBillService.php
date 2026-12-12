@@ -16,6 +16,7 @@ use Modules\ACCOUNTS\Support\ChartOfAccounts;
 use Modules\CORE\Services\ApprovalService;
 use Modules\CORE\Support\DataTableQuery;
 use Modules\INVENTORY\Models\Product;
+use Modules\PARTNER\Services\PartnerBalanceService;
 use Modules\PURCHASE\Interfaces\VendorBillRepositoryInterface;
 use Modules\PURCHASE\Models\PurchaseOrderItem;
 use Modules\PURCHASE\Models\PurchasePayment;
@@ -220,6 +221,10 @@ class VendorBillService
             $this->createBillAssets($bill, $split);
 
             $bill->update(['status' => 'posted', 'journal_id' => $journalId, 'posted_by' => auth()->id(), 'posted_at' => now()]);
+            // SQA-059 — the AP just credited is vendor exposure: the cached balance moves with it.
+            if ($bill->vendor) {
+                app(PartnerBalanceService::class)->adjustBalance($bill->vendor, (float) $bill->total_amount, "Bill {$bill->bill_no} posted (+{$bill->total_amount})");
+            }
 
             return $bill->fresh(['items', 'journal']);
         });
@@ -285,6 +290,10 @@ class VendorBillService
             }
 
             $bill->update(['status' => 'cancelled']);
+            // SQA-059 — the AP reversal takes the exposure back off the vendor.
+            if ($bill->vendor) {
+                app(PartnerBalanceService::class)->adjustBalance($bill->vendor, -(float) $bill->total_amount, "Bill {$bill->bill_no} voided (-{$bill->total_amount})");
+            }
 
             return $bill->fresh();
         });
@@ -355,6 +364,10 @@ class VendorBillService
             $bill->increment('paid_amount', (float) $data['amount']);
             $fresh = $bill->fresh();
             $fresh->update(['payment_status' => (float) $fresh->paid_amount >= (float) $fresh->total_amount ? 'paid' : 'partial']);
+            // SQA-059 — cash out the door reduces what we owe the vendor.
+            if ($bill->vendor) {
+                app(PartnerBalanceService::class)->adjustBalance($bill->vendor, -(float) $data['amount'], "Payment {$payment->payment_no} on {$bill->bill_no} (-{$data['amount']})");
+            }
 
             return $payment->fresh();
         });
@@ -399,6 +412,10 @@ class VendorBillService
             $fresh->update(['payment_status' => $paidCents >= $totalCents ? 'paid' : ($paidCents > 0 ? 'partial' : 'unpaid')]);
 
             $payment->update(['status' => 'void', 'voided_by' => auth()->id(), 'voided_at' => now(), 'void_reason' => $reason]);
+            // SQA-059 — voiding the payment puts the payable back on the vendor.
+            if ($bill->vendor) {
+                app(PartnerBalanceService::class)->adjustBalance($bill->vendor, (float) $payment->amount, "Payment {$payment->payment_no} voided (+{$payment->amount})");
+            }
 
             return $payment->fresh();
         });

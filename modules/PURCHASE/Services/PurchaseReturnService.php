@@ -12,6 +12,7 @@ use Modules\ACCOUNTS\Support\ChartOfAccounts;
 use Modules\CORE\Support\DataTableQuery;
 use Modules\INVENTORY\Interfaces\InventoryStockProviderInterface;
 use Modules\INVENTORY\Models\Product;
+use Modules\PARTNER\Services\PartnerBalanceService;
 use Modules\PURCHASE\Interfaces\PurchaseReturnRepositoryInterface;
 use Modules\PURCHASE\Models\PurchaseReturn;
 
@@ -97,6 +98,10 @@ class PurchaseReturnService
                 $journalId = $posting->postJournal($dto)->id;
             }
             $ret->update(['status' => 'posted', 'journal_id' => $journalId, 'posted_by' => auth()->id(), 'posted_at' => now()]);
+            // SQA-059 — the AP debit on a return reduces what we owe the vendor.
+            if ($ret->vendor) {
+                app(PartnerBalanceService::class)->adjustBalance($ret->vendor, -(float) $ret->total_amount, "Return {$ret->return_no} posted (-{$ret->total_amount})");
+            }
 
             return $ret->fresh(['items', 'journal']);
         });
