@@ -10,6 +10,7 @@ import { createApp, h } from 'vue';
 // direct dependency and exports the same ZiggyVue plugin.
 import { ZiggyVue } from 'ziggy-js';
 import { installPrintSupport } from '@core/Composables/usePrint';
+import { useToast } from '@core/Composables/useToast';
 import { initializeUiTheme } from '@core/Composables/useUiTheme';
 
 // Extend ImportMeta interface for Vite...
@@ -80,6 +81,60 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 document.documentElement.classList.add('page-ready');
 router.on('start', () => document.documentElement.classList.add('inertia-nav'));
 router.on('finish', () => document.documentElement.classList.remove('inertia-nav'));
+
+/*
+ * SQA-054 — a global voice for failed visits. An Inertia visit that comes back as a plain
+ * 403/419/500 page (permission middleware, expired session, server error) is not a valid
+ * Inertia response, so the page never changes and — without this — the user gets silence.
+ * Toast the failure instead of swallowing it. Validation errors (422) are untouched: each
+ * form already renders those inline.
+ *
+ * Why plain DOM listeners and not `router.on('invalid', …)`: in this @inertiajs/core beta
+ * `router.on()` only feeds internal listeners, which fire solely for 'missingHistoryItem'
+ * — real responses dispatch DOM CustomEvents (`inertia:invalid` / `inertia:exception`,
+ * both cancelable) that nothing else listens to. Listening on `document` hooks the exact
+ * event the core dispatches, and `preventDefault()` suppresses Inertia's raw-HTML debug
+ * modal so users see a toast instead of a developer artifact. The one exception: under
+ * `vite dev`, non-error invalid responses (e.g. a JSON reply where a page was expected)
+ * keep the debug modal, because there it is genuinely useful.
+ */
+function toastForFailedVisit(status: unknown, event: Event): void {
+    const toast = useToast();
+    if (status === 403) {
+        toast.error('You do not have permission to do that. Ask an administrator for access.', 'Forbidden');
+    } else if (status === 419) {
+        toast.error('Your session expired — reloading the page. Please try again.', 'Session expired');
+        window.setTimeout(() => window.location.reload(), 1800);
+    } else if (typeof status === 'number' && status >= 500) {
+        toast.error('Something went wrong on the server. The action was not completed.', 'Server error');
+    } else if (typeof status === 'number') {
+        toast.error('The action was not completed. Please try again.', 'Request failed');
+    } else {
+        toast.error('Connection problem — check your network and try again.', 'No response');
+    }
+    if (import.meta.env.DEV && (typeof status !== 'number' || status < 400)) {
+        return; // let Inertia's debug modal show through for the JSON-mistake case
+    }
+    event.preventDefault();
+}
+
+document.addEventListener('inertia:invalid', (event: Event) => {
+    // The core dispatches `detail: { response }` where `response` is its own Response
+    // object wrapping the axios response — the HTTP status lives one level down.
+    const detail = (event as CustomEvent).detail as any;
+    const wrapped = detail?.response;
+    const status = wrapped?.response?.status ?? wrapped?.status ?? detail?.status;
+    toastForFailedVisit(status, event);
+});
+
+document.addEventListener('inertia:exception', (event: Event) => {
+    // Network-level failures (no HTTP response at all). Request cancellations never
+    // reach here — the core filters those out before dispatching.
+    const detail = (event as CustomEvent).detail as any;
+    const exception = detail?.exception;
+    const status = exception?.response?.status ?? exception?.status;
+    toastForFailedVisit(status, event);
+});
 
 // Palette and light/dark mode on page load. The inline bootstrap in
 // app.blade.php has already painted both before first frame; this reconciles

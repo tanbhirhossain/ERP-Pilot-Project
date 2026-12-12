@@ -50,10 +50,14 @@ class PurchaseOrderController extends Controller
     {
         $order->load(['vendor', 'warehouse', 'items.product', 'receipts']);
 
+        $user = request()->user();
         return Inertia::render('PURCHASE::Orders/Show', [
             'order' => $order,
             'activities' => $timeline->for($order),
             'uoms' => Uom::orderBy('name')->get(['id', 'name']),
+            'canManage' => $user?->can('purchase.orders.manage') ?? false,
+            'canConfirm' => $user?->can('purchase.orders.confirm') ?? false,
+            'canApprove' => $user?->can('purchase.orders.approve') ?? false,
         ]);
     }
 
