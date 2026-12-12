@@ -495,6 +495,14 @@ class JournalService
             return;
         }
 
+        // SQA-111 — opening-balance take-on owns its subledger rows: postAr()/postAp() create
+        // them explicitly with the typed due dates right after posting. Letting the generic
+        // sync create them too doubled every AR/AP opening (subledger 2x GL, with a phantom
+        // due date of journal+30d on the extra row).
+        if ($journal->source_type === 'opening_balance') {
+            return;
+        }
+
         $lines = $journal->lines()->with('account')->get();
         $byCode = fn (string $code) => $lines->first(fn ($l) => $l->account && $l->account->code === $code);
 
