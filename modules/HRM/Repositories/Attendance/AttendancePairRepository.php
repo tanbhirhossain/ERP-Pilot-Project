@@ -124,7 +124,7 @@ class AttendancePairRepository implements AttendancePairRepositoryInterface
 
     private function sortable(): array
     {
-        return ['id' => 'id', 'duty_date' => 'duty_date', 'punch_in' => 'punch_in', 'worked_hours' => 'worked_hours', 'created_at' => 'created_at'];
+        return ['id' => 'id', 'employee_id' => 'employee_id', 'duty_date' => 'duty_date', 'punch_in' => 'punch_in', 'worked_hours' => 'worked_hours', 'created_at' => 'created_at'];
     }
 
     private function filters(): array
