@@ -34,7 +34,7 @@ use Modules\SALES\Models\PosSession;
  *     Cr  Sales Revenue           net of discount
  *     Cr  VAT Payable             output VAT on the day
  *     Cr  Accounts Receivable     dues collected at the counter today
- *     Dr  COGS                    the day's cost, snapshotted when each sale left the shelf
+ *     Dr  COGS                    the day's cost actually relieved from the shelf (SQA-092)
  *     Cr  Inventory               the same
  *
  * which balances because cash and bank takings are the day's net-plus-VAT for settled sales plus the
@@ -150,6 +150,25 @@ class PosDayEndPostingService
 
         $cashAccountId = $this->cashAccountId();
 
+        // SQA-092 — COGS is what the shelf actually relieved, summed from this session's OUT
+        // stock moves, not the sale-time snapshots. For FIFO goods the snapshot is taken a moment
+        // before relief (and used to come from the average entirely), so journaling it posts a
+        // cost the subledger never gave up — every close widened the gap. A sale with no OUT
+        // moves keeps its snapshot: service lines relieved nothing, and a shop running without
+        // the stock provider still needs its day costed.
+        $relievedCents = [];
+        if ($session->sales->isNotEmpty()) {
+            foreach (
+                DB::table('inventory_stock_moves')
+                    ->where('direction', 'out')
+                    ->whereIn('reference_no', $session->sales->pluck('pos_no')->all())
+                    ->selectRaw('reference_no, SUM(total_cost) AS v')
+                    ->groupBy('reference_no')->get() as $r
+            ) {
+                $relievedCents[$r->reference_no] = (int) round((float) $r->v * 100);
+            }
+        }
+
         foreach ($session->sales as $sale) {
             if ($sale->status === 'void') {
                 $voids++;
@@ -163,7 +182,7 @@ class PosDayEndPostingService
             $discount += $lineDiscount;
             $net += $this->cents($sale->subtotal) - $lineDiscount;
             $vat += $this->cents($sale->vat_amount);
-            $cogs += $this->cents($sale->cost_total);
+            $cogs += $relievedCents[$sale->pos_no] ?? $this->cents($sale->cost_total);
 
             $saleDue = $this->cents($sale->due_amount);
             $due += $saleDue;
