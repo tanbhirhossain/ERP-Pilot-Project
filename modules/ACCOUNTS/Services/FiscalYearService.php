@@ -79,7 +79,9 @@ class FiscalYearService
                 foreach ($pnlAccounts as $acc) {
                     $bal = DB::table('acc_account_ledger as l')
                         ->join('acc_journals as j', 'j.id', '=', 'l.journal_id')
-                        ->where('l.account_id', $acc->id)->where('j.status', 'posted')
+                        // SQA-099 — voided journals included so the closing lines match the P&L,
+                        // which nets each void against its posted reversal.
+                        ->where('l.account_id', $acc->id)->whereIn('j.status', ['posted', 'void'])
                         ->whereBetween('j.journal_date', [$fy->start_date->format('Y-m-d'), $fy->end_date->format('Y-m-d')])
                         ->selectRaw('COALESCE(SUM(l.debit),0) as d, COALESCE(SUM(l.credit),0) as c')->first();
                     $d = (float) ($bal->d ?? 0);
