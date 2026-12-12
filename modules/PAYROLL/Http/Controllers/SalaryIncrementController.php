@@ -47,8 +47,8 @@ final class SalaryIncrementController extends Controller
     {
         $data = $request->validate([
             'scope' => ['required', 'in:single,selected,all'],
-            'employee_id' => ['required_if:scope,single', 'nullable', 'exists:employees,employee_id'],
-            'employee_ids' => ['required_if:scope,selected', 'array', 'min:1', 'max:2000'],
+            'employee_id' => ['exclude_unless:scope,single', 'required_if:scope,single', 'exists:employees,employee_id'],
+            'employee_ids' => ['exclude_unless:scope,selected', 'required_if:scope,selected', 'array', 'min:1', 'max:2000'],
             'employee_ids.*' => ['required', 'distinct', 'exists:employees,employee_id'],
             'increment_type' => ['required', 'in:fixed,percentage'],
             'increment_value' => ['required', 'numeric', 'gt:0', 'max:9999999999.99'],
