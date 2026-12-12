@@ -364,6 +364,11 @@ class VendorBillService
             $bill->increment('paid_amount', (float) $data['amount']);
             $fresh = $bill->fresh();
             $fresh->update(['payment_status' => (float) $fresh->paid_amount >= (float) $fresh->total_amount ? 'paid' : 'partial']);
+            // SQA-061 — cash out the door leaves the bank too, not just the GL. decrement()
+            // is a single atomic UPDATE, so concurrent payments cannot lose each other's update.
+            if ($bank) {
+                $bank->decrement('current_balance', (float) $data['amount']);
+            }
             // SQA-059 — cash out the door reduces what we owe the vendor.
             if ($bill->vendor) {
                 app(PartnerBalanceService::class)->adjustBalance($bill->vendor, -(float) $data['amount'], "Payment {$payment->payment_no} on {$bill->bill_no} (-{$data['amount']})");
@@ -412,6 +417,11 @@ class VendorBillService
             $fresh->update(['payment_status' => $paidCents >= $totalCents ? 'paid' : ($paidCents > 0 ? 'partial' : 'unpaid')]);
 
             $payment->update(['status' => 'void', 'voided_by' => auth()->id(), 'voided_at' => now(), 'void_reason' => $reason]);
+            // SQA-061 — voiding the payment returns the cash to the bank. A missing bank row
+            // (soft-deleted since) must not block the void — the payable reversal matters more.
+            if ($payment->bank_id && ($bank = Bank::find($payment->bank_id))) {
+                $bank->increment('current_balance', (float) $payment->amount);
+            }
             // SQA-059 — voiding the payment puts the payable back on the vendor.
             if ($bill->vendor) {
                 app(PartnerBalanceService::class)->adjustBalance($bill->vendor, (float) $payment->amount, "Payment {$payment->payment_no} voided (+{$payment->amount})");

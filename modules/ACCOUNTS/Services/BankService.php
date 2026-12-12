@@ -35,6 +35,11 @@ class BankService
 
     public function create(array $data): Bank
     {
+        // SQA-061 — the form only asks for an opening balance, so a new bank must start
+        // there. Without this current_balance kept the column default 0 while the bank
+        // supposedly held the opening funds.
+        $data['current_balance'] ??= $data['opening_balance'] ?? 0;
+
         return $this->repo->create($data);
     }
 
