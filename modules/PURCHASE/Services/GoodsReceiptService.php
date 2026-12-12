@@ -102,7 +102,7 @@ class GoodsReceiptService
             if (app()->bound(InventoryStockProviderInterface::class)) {
                 $provider = app(InventoryStockProviderInterface::class);
                 $orderUoms = $receipt->order_id ? PurchaseOrderItem::where('order_id', $receipt->order_id)->pluck('uom_id', 'id') : collect();
-                $items = $receipt->items->map(fn ($it) => ['product_id' => $it->product_id, 'variant_id' => $it->variant_id, 'warehouse_id' => $receipt->warehouse_id, 'qty' => (float) $it->qty, 'unit_cost' => (float) $it->unit_price, 'uom_id' => ($it->order_item_id ? ($orderUoms[$it->order_item_id] ?? null) : null) ?? $it->product?->uom_id])->toArray();
+                $items = $receipt->items->map(fn ($it) => ['product_id' => $it->product_id, 'variant_id' => $it->variant_id, 'warehouse_id' => $receipt->warehouse_id, 'qty' => (float) $it->qty, 'unit_cost' => $this->netUnitCost($it), 'uom_id' => ($it->order_item_id ? ($orderUoms[$it->order_item_id] ?? null) : null) ?? $it->product?->uom_id])->toArray();
                 $provider->restock($items, $receipt->receipt_no, 'purchase_receipt');
             }
             if ($receipt->order_id) {
@@ -237,6 +237,24 @@ class GoodsReceiptService
      * extra units sit in inventory at a cost the vendor never billed. If a delivery genuinely is
      * larger than the order, the order is what is wrong — raise the PO, then receive against it.
      */
+    /**
+     * Net unit cost of a receipt line: gross less the line discount, per unit.
+     *
+     * SQA-055 — stock must go on the shelf at the same net basis the GRNI accrual uses
+     * (subtotal less discount). Costing at the gross unit_price inflated the stock subledger
+     * above GL Inventory by every discount given. VAT is excluded on both sides: it accrues
+     * on the bill, never on the shelf.
+     */
+    private function netUnitCost($line): float
+    {
+        $qty = (float) $line->qty;
+        if ($qty <= 0) {
+            return (float) $line->unit_price;
+        }
+
+        return ($qty * (float) $line->unit_price - (float) ($line->discount_amount ?? 0)) / $qty;
+    }
+
     private function assertNotOverReceiving(GoodsReceipt $receipt): void
     {
         // Lock all linked PO lines in a stable order so two different draft receipts
