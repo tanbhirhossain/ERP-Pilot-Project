@@ -22,6 +22,11 @@ async function confirmReceipt() {
   });
 }
 function tone(s:string){ if(s==='posted') return 'success'; if(s==='draft') return 'warning'; return 'neutral'; }
+async function voidReceipt() {
+  // SQA-056 — voiding reverses stock OUT and voids the GRNI journal: never one click.
+  if (!await confirmDialog({ title: `Void ${props.receipt.receipt_no}?`, description: 'This reverses the stock IN and voids the GRNI accrual journal. A billed GRN cannot be voided — void its bill first.' })) return;
+  router.post(route('purchase.receipts.void', props.receipt.id), {});
+}
 </script>
 <template>
   <AdminLayout :breadcrumbs="[{ title: 'Purchase' }, { title: 'Goods Receipts (GRN)', href: route('purchase.receipts.index') }, { title: receipt.receipt_no }]">
@@ -44,7 +49,7 @@ function tone(s:string){ if(s==='posted') return 'success'; if(s==='draft') retu
           <div class="flex gap-2">
             <Link v-if="canManage && receipt.status === 'draft'" :href="route('purchase.receipts.edit', receipt.id)"><Button variant="outline" size="sm">Edit</Button></Link>
             <Button v-if="receipt.status==='draft' && canPost" size="sm" :disabled="posting" @click="confirmReceipt">{{ posting ? 'Confirming…' : 'Confirm Receive — Stock IN' }}</Button>
-            <Button v-if="receipt.status==='posted' && canVoid" size="sm" variant="destructive" @click="router.post(route('purchase.receipts.void', receipt.id))">Void — Reverse Stock</Button>
+            <Button v-if="receipt.status==='posted' && canVoid" size="sm" variant="destructive" @click="voidReceipt">Void — Reverse Stock</Button>
             <Link v-if="receipt.status==='posted'" :href="route('purchase.bills.create', { receipt_id: receipt.id })"><Button size="sm" variant="outline">Create Bill</Button></Link>
             <Link v-if="receipt.status==='posted'" :href="route('purchase.returns.create', { receipt_id: receipt.id })"><Button size="sm" variant="outline">Return</Button></Link>
           </div>
