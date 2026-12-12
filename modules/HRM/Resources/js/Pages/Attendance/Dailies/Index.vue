@@ -9,6 +9,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { FilterDef, Paginator } from '@core/types';
+import { useConfirm } from '@core/Composables/useConfirm';
+const { confirm } = useConfirm();
 interface Row { id:number; employee_id:string; employee?:string; department?:string; designation?:string; duty_date:string; primary_punch_in?:string; primary_punch_out?:string; primary_worked_hours:number; total_overtime_hours:number; grand_total_hours:number; status:string; shift?:string; expected_in_time?:string; expected_out_time?:string }
 const props=defineProps<{ dailies: Paginator<Row>; filterDefs: FilterDef[]; reconcileFrom:string; reconcileTo:string }>();
 const reconcileForm=useForm({from:props.reconcileFrom,to:props.reconcileTo});
@@ -16,7 +18,7 @@ function reconcile(){reconcileForm.post(route('hrm.attendance.dailies.reconcile'
 const columns: DataTableColumn[] = [
   {key:'employee_id',label:'Employee'},{key:'duty_date',label:'Date',sortable:true},{key:'primary_punch_in',label:'In → Out'},{key:'primary_worked_hours',label:'Primary',align:'center'},{key:'total_overtime_hours',label:'OT',align:'center'},{key:'grand_total_hours',label:'Total',sortable:true,align:'center'},{key:'status',label:'Status',align:'center'},{key:'actions',label:'',align:'right',exportable:false,width:'1rem'}
 ];
-function del(id:number){ router.delete(route('hrm.attendance.dailies.destroy',id),{preserveScroll:true}); }
+async function del(id:number){ if(await confirm({ description: 'Delete this daily record? Reconcile the date range to rebuild it.', danger: true })) router.delete(route('hrm.attendance.dailies.destroy',id),{preserveScroll:true}); }
 function fmt(v?:string){ if(!v) return '—'; try{ return new Date(v).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});}catch{return v;} }
 function statusClass(s:string){
   if(s==='Present') return 'bg-emerald-500/10 text-emerald-600 border-emerald-200';

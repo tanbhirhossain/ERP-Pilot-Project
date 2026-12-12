@@ -10,12 +10,14 @@ import PageHeader from '@core/Components/PageHeader.vue';
 import DataTable, { type DataTableColumn } from '@core/Components/DataTable.vue';
 import type { FilterDef, Paginator } from '@core/types';
 import { formatDateTime } from '@core/Utils/format';
+import { useConfirm } from '@core/Composables/useConfirm';
+const { confirm } = useConfirm();
 interface Row { id:number; device_user_id:string; employee_id?:string; employee?:string; department?:string; designation?:string; punch_time:string; device_id?:number; punch_type:string; is_processed:boolean; created_at:string }
 defineProps<{ logs: Paginator<Row>; filterDefs: FilterDef[] }>();
 const columns: DataTableColumn[] = [
   {key:'device_user_id',label:'Device UID'},{key:'employee_id',label:'Employee'},{key:'punch_time',label:'Punch Time',sortable:true},{key:'punch_type',label:'Type',align:'center'},{key:'is_processed',label:'Processed',align:'center'},{key:'actions',label:'',align:'right',exportable:false,width:'1rem'}
 ];
-function del(id:number){ router.delete(route('hrm.attendance.logs.destroy',id),{preserveScroll:true}); }
+async function del(id:number){ if(await confirm({ description: 'Delete this raw punch log? Raw logs cannot be recovered once deleted.', danger: true })) router.delete(route('hrm.attendance.logs.destroy',id),{preserveScroll:true}); }
 function processLogs(){ router.post(route('hrm.attendance.logs.process'),{limit:500},{preserveScroll:true}); }
 const showManual=ref(false);
 const manual=ref({employee_id:'',punch_time:'',device_id:null});
