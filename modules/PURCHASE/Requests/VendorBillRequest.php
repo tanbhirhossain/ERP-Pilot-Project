@@ -26,6 +26,9 @@ class VendorBillRequest extends FormRequest
             'vat_recoverable' => ['nullable', 'boolean'],
             'items' => ['required', 'array', 'min:1', 'max:100'],
             'items.*.product_id' => ['required', 'exists:inventory_products,id'],
+            // SQA-063 — without an accepted key the GRN line link the form carries is stripped
+            // by validated() and every UI-created bill line lands with receipt_item_id NULL.
+            'items.*.receipt_item_id' => ['nullable', 'exists:purchase_receipt_items,id'],
             'items.*.qty' => ['required', 'numeric', 'min:0.01'],
             'items.*.unit_price' => ['required', 'numeric', 'min:0'],
             'items.*.discount_pct' => ['nullable', 'numeric', 'min:0', 'max:100'],

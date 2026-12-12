@@ -73,6 +73,7 @@ const statusTone = computed(() => {
 });
 
 const blankItem = () => ({
+    receipt_item_id: null as number | null,
     product_id: null as number | null,
     qty: 1 as number | null,
     unit_price: null as number | null,
@@ -90,7 +91,12 @@ const blankItem = () => ({
 });
 
 /** Prefilled lines inherit the asset marking from the source product — a PO line for an asset product is an asset line. */
+const fromReceipt = computed(() => !isEdit.value && !!props.receipt);
 const prefillItem = (it: any) => ({
+    // SQA-063 — a bill raised from a GRN carries each receipt line's id, so posting can
+    // allocate and unwind per-line billed qty instead of guessing by product. Edits keep
+    // the stored link; PO-raised lines have no receipt link to carry.
+    receipt_item_id: fromReceipt.value ? (it.id ?? null) : (it.receipt_item_id ?? null),
     product_id: it.product_id ?? null,
     qty: Number(it.qty ?? 1),
     unit_price: Number(it.unit_price ?? 0),
