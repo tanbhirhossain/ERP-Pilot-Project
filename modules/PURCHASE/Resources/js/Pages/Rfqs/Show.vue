@@ -259,7 +259,7 @@ const draft = computed(() => rfq.value.status === 'draft');
                         <Button v-if="draft" size="sm" @click="act('send', 'Send this round?', 'Vendors can be quoted against from now; the lines stop being editable.')">
                             <Send class="size-4" /> Send
                         </Button>
-                        <Link v-if="draft" :href="route('purchase.rfqs.index')"><span class="inline-flex h-9 items-center rounded-md border border-input px-3 text-sm font-medium hover:bg-accent">Edit lines</span></Link>
+                        <Link v-if="draft" :href="route('purchase.rfqs.edit', rfq.id)"><span class="inline-flex h-9 items-center rounded-md border border-input px-3 text-sm font-medium hover:bg-accent">Edit lines</span></Link>
                         <Button v-if="rfq.status === 'sent' && !awarded" size="sm" variant="outline" @click="act('close', 'Close this round?', 'No further answers will be taken. Award first if you have a winner.')">
                             <Lock class="size-4" /> Close
                         </Button>

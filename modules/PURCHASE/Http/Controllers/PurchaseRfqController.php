@@ -108,6 +108,20 @@ class PurchaseRfqController extends Controller
         ]);
     }
 
+    public function edit(PurchaseRfq $rfq): Response|RedirectResponse
+    {
+        if (! $rfq->isDraft()) {
+            return redirect()->route('purchase.rfqs.show', $rfq->id)->with('error', 'Only a draft round can be edited — once it is out to the market, the question is fixed.');
+        }
+
+        $rfq->load('lines');
+
+        return Inertia::render('PURCHASE::Rfqs/Edit', [
+            'rfq' => $rfq,
+            'uoms' => \Modules\INVENTORY\Models\Uom::orderBy('name')->get(['id', 'name']),
+        ]);
+    }
+
     public function update(PurchaseRfqRequest $r, PurchaseRfq $rfq): RedirectResponse
     {
         try {
