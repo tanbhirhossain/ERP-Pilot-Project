@@ -11,7 +11,8 @@ import FormSelect from '@core/Components/FormSelect.vue';
 import FormActions from '@core/Components/FormActions.vue';
 import FormCheckbox from '@core/Components/FormCheckbox.vue';
 import { useUnsavedGuard } from '@core/Composables/useUnsavedGuard';
-const form=useForm({ name:'', symbol:'', category:'unit', ratio_to_base:'1', is_active:true });
+defineProps<{ uomOptions: { value: number; label: string }[] }>();
+const form=useForm({ name:'', symbol:'', code:'', base_uom_id:'', conversion_factor:'', is_active:true });
 useUnsavedGuard(() => form.isDirty);
 function submit(){ form.post(route('inventory.uoms.store')); }
 </script>
@@ -27,13 +28,17 @@ function submit(){ form.post(route('inventory.uoms.store')); }
     <template #default="{ id, invalid }">
         <Input :id="id" :aria-invalid="invalid" v-model="form.symbol" placeholder="PCS"/>
     </template>
-</FormField><FormField label="Category">
+</FormField><FormField label="Code" required>
     <template #default="{ id, invalid }">
-        <FormSelect :id="id" :invalid="invalid" v-model="form.category" ><option value="unit">Unit</option><option value="weight">Weight</option><option value="length">Length</option><option value="volume">Volume</option><option value="area">Area</option></FormSelect>
+        <Input :id="id" :aria-invalid="invalid" v-model="form.code" placeholder="PCS" maxlength="20"/>
     </template>
-</FormField></div><FormField label="Ratio to Base">
+</FormField></div><FormField label="Base UOM (leave empty for a base unit)">
     <template #default="{ id, invalid }">
-        <Input :id="id" :aria-invalid="invalid" v-model.number="form.ratio_to_base" type="number" step="0.0001"/>
+        <FormSelect :id="id" :invalid="invalid" v-model="form.base_uom_id"><option value="">— Base unit —</option><option v-for="o in uomOptions" :key="o.value" :value="o.value">{{ o.label }}</option></FormSelect>
+    </template>
+</FormField><FormField label="Conversion factor (this unit = factor × base)">
+    <template #default="{ id, invalid }">
+        <Input :id="id" :aria-invalid="invalid" v-model="form.conversion_factor" type="number" min="0.0001" step="0.0001" placeholder="e.g. 12 for dozen → piece"/>
     </template>
 </FormField><FormCheckbox v-model="form.is_active" label="Active" /><FormActions submit-label="Create" :processing="form.processing" :dirty="form.isDirty" cancel-href="route('inventory.uoms.index')" />
         </FormSection>
