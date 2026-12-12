@@ -230,7 +230,9 @@ class PartnerController extends Controller
             'addresses' => $p->addresses,
             'banks' => $p->banks,
             'documents' => $p->documents,
-            'partner_notes' => $p->notes, // alias
+            // SQA-093 — $p->notes returns the legacy TEXT column (attributes shadow relations
+            // in Eloquent), which is why the tab always got null. The loaded HasMany lives here:
+            'partner_notes' => $p->relationLoaded('notes') ? $p->getRelation('notes')->values() : [],
             'activities' => $p->activities->map(fn ($a) => [
                 'id' => $a->id, 'action' => $a->action, 'description' => $a->description, 'properties' => $a->properties,
                 'user' => $a->user ? ['name' => $a->user->name] : null, 'created_at' => $a->created_at?->toIso8601String(),

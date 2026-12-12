@@ -83,7 +83,7 @@ function toneForStatus(s:string){ if(s==='approved') return 'success'; if(s==='r
             <div class="flex justify-between"><span class="text-muted-foreground">Payment Terms</span><span>{{ partner.payment_terms || '—' }} ({{ partner.payment_terms_days }} days)</span></div>
             <div class="flex justify-between"><span class="text-muted-foreground">Price List</span><span>{{ partner.price_list?.name || '—' }}</span></div>
           </div>
-          <div v-if="partner.notes" class="pt-3 border-t"><p class="text-xs text-muted-foreground">Notes</p><p class="text-sm">{{ partner.notes }}</p></div>
+          <div v-if="partner.internal_notes" class="pt-3 border-t"><p class="text-xs text-muted-foreground">Notes</p><p class="text-sm">{{ partner.internal_notes }}</p></div>
         </div>
         <div class="bg-card border rounded-xl p-4 space-y-3">
           <h3 class="font-semibold flex items-center gap-2"><ShieldCheck class="size-4"/> Verification & Ownership</h3>
@@ -161,8 +161,19 @@ function toneForStatus(s:string){ if(s==='approved') return 'success'; if(s==='r
 
       <!-- Notes -->
       <section v-if="activeTab==='notes'" class="bg-card border rounded-xl p-4 space-y-4">
-        <h3 class="font-semibold">Internal Notes</h3>
-        <div v-if="!partner.activities.length" class="text-sm text-muted-foreground py-4 text-center">No notes.</div>
+        <h3 class="font-semibold">Internal Notes — {{ partner.partner_notes.length }}</h3>
+        <div v-if="!partner.partner_notes.length" class="text-sm text-muted-foreground py-4 text-center">No notes.</div>
+        <div v-for="n in partner.partner_notes" :key="n.id" class="border rounded-lg p-3 space-y-1">
+          <div class="flex justify-between items-center gap-2">
+            <p class="text-sm font-medium">{{ n.title || 'Note' }}</p>
+            <div class="flex gap-1">
+              <span v-if="n.is_pinned" class="text-[11px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">Pinned</span>
+              <span v-if="n.is_private" class="text-[11px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground">Private</span>
+            </div>
+          </div>
+          <p class="text-sm whitespace-pre-wrap">{{ n.content }}</p>
+          <p class="text-xs text-muted-foreground">{{ n.author?.name || '—' }} · {{ formatDate(n.created_at) }}</p>
+        </div>
         <form @submit.prevent="submitNote" class="border rounded-lg p-3 space-y-3">
           <div class="space-y-1"><Label>Title (optional)</Label><Input v-model="noteForm.title" placeholder="Follow-up call"/></div>
           <div class="space-y-1"><Label>Content *</Label><Textarea v-model="noteForm.content" rows="3" placeholder="Add a note..."/></div>
