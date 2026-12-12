@@ -11,6 +11,7 @@ use Modules\CORE\Support\DataTableQuery;
 use Modules\CORE\Support\PaginatedResource;
 use Modules\PARTNER\Models\PriceList;
 use Modules\PARTNER\Requests\StorePriceListRequest;
+use Modules\PARTNER\Requests\UpdatePriceListRequest;
 use Modules\PARTNER\Services\PriceListService;
 
 class PriceListController extends Controller
@@ -62,7 +63,7 @@ class PriceListController extends Controller
         ]);
     }
 
-    public function update(StorePriceListRequest $request, PriceList $priceList): RedirectResponse
+    public function update(UpdatePriceListRequest $request, PriceList $priceList): RedirectResponse
     {
         $this->svc->update($priceList, $request->validated());
 
