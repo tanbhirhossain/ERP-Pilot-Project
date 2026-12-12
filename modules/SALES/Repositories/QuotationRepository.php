@@ -90,7 +90,9 @@ class QuotationRepository implements QuotationRepositoryInterface
         $pref = config('sales.code.quotation_prefix', 'QT-');
 
         return DB::transaction(function () use ($pref, $pad): string {
-            $last = Quotation::where('quotation_no', 'like', $pref.'%')->lockForUpdate()->orderByDesc('id')->value('quotation_no');
+            // SQA-089/090 — the unique number must see trashed rows too: without withTrashed the
+            // generator reissues a deleted latest number and every create 500s (SO-00006, QT-00005).
+            $last = Quotation::withTrashed()->where('quotation_no', 'like', $pref.'%')->lockForUpdate()->orderByDesc('id')->value('quotation_no');
             $n = $last ? ((int) substr($last, strlen($pref)) + 1) : 1;
 
             return $pref.str_pad((string) $n, $pad, '0', STR_PAD_LEFT);

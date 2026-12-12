@@ -9,10 +9,11 @@ import ActivityTimeline from '@core/Components/ActivityTimeline.vue';
 import StatusBadge from '@core/Components/StatusBadge.vue';
 import { formatCurrency, formatDate } from '@core/Utils/format';
 import StaticTable from '@core/Components/StaticTable.vue';
+import { confirmDialog } from '@core/Composables/useConfirm';
 defineProps<{ order:Order; activities?: any[] }>();
 // Renamed from `confirm`, which shadowed window.confirm for the whole file.
 function confirmOrder(id:number){ router.post(route('sales.orders.confirm', id)); }
-function cancel(id:number){ router.post(route('sales.orders.cancel', id)); }
+async function cancel(id:number){ if (await confirmDialog({ title: 'Cancel this order?', description: 'Its reserved stock will be released.', confirmLabel: 'Cancel order' })) router.post(route('sales.orders.cancel', id)); }
 function createInvoice(id:number){ router.post(route('sales.orders.create-invoice', id)); }
 </script>
 <template>
@@ -26,7 +27,7 @@ function createInvoice(id:number){ router.post(route('sales.orders.create-invoic
             <Button v-if="order.status==='draft'" @click="confirmOrder(order.id)" size="sm" class="bg-sky-600 hover:bg-sky-700">Confirm (Reserve Stock)</Button>
             <Button v-if="['confirmed','partially_invoiced'].includes(order.status)" @click="createInvoice(order.id)" size="sm" variant="outline">Create Invoice</Button>
             <Link :href="route('sales.deliveries.create', { order_id: order.id })"><Button size="sm" variant="outline"><Truck class="size-4" /> Create Delivery (Challan)</Button></Link>
-            <div class="flex gap-2"><Link :href="route('sales.orders.edit', order.id)"><Button variant="outline" size="sm">Edit</Button></Link><Button v-if="order.status==='draft'" @click="cancel(order.id)" variant="destructive" size="sm">Cancel</Button></div>
+            <div class="flex gap-2"><Link :href="route('sales.orders.edit', order.id)"><Button variant="outline" size="sm">Edit</Button></Link><Button v-if="['draft','confirmed'].includes(order.status)" @click="cancel(order.id)" variant="destructive" size="sm">Cancel</Button></div>
           </div>
       </template>
 
