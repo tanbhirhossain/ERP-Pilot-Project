@@ -43,4 +43,31 @@ final class PayrollAdjustmentController extends Controller
 
         return back()->with('success', 'Payroll adjustment saved.');
     }
+
+    public function update(Request $request, PayrollAdjustmentService $adjustments, string $kind, int $id): RedirectResponse
+    {
+        abort_unless(in_array($kind, ['benefit', 'deduction', 'employee'], true), 404);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:150'],
+            'calculation_type' => ['required', 'in:fixed,percentage'],
+            'amount' => ['required', 'numeric', 'min:0', Rule::when($request->input('calculation_type') === 'percentage', ['max:100'])],
+            'percentage_base' => ['nullable', 'in:basic,gross,house_rent,medical'],
+            'effective_from' => ['required', 'date'],
+            'effective_to' => ['nullable', 'date', 'after_or_equal:effective_from'],
+            'auto_apply' => ['nullable', 'boolean'],
+            'taxable' => ['nullable', 'boolean'],
+            'pf_eligible' => ['nullable', 'boolean'],
+        ]);
+        $adjustments->update($kind, $id, $data);
+
+        return back()->with('success', 'Payroll adjustment updated.');
+    }
+
+    public function destroy(PayrollAdjustmentService $adjustments, string $kind, int $id): RedirectResponse
+    {
+        abort_unless(in_array($kind, ['benefit', 'deduction', 'employee'], true), 404);
+        $adjustments->delete($kind, $id);
+
+        return back()->with('success', 'Payroll adjustment deleted.');
+    }
 }

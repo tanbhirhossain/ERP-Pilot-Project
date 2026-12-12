@@ -88,6 +88,8 @@ Route::middleware(['web', 'auth'])->prefix('payroll')->name('payroll.')->group(f
 
     Route::get('adjustments', [PayrollAdjustmentController::class, 'index'])->middleware(PermissionMiddleware::class.':payroll.adjustments.manage')->name('adjustments.index');
     Route::post('adjustments', [PayrollAdjustmentController::class, 'store'])->middleware(PermissionMiddleware::class.':payroll.adjustments.manage')->name('adjustments.store');
+    Route::put('adjustments/{kind}/{id}', [PayrollAdjustmentController::class, 'update'])->middleware(PermissionMiddleware::class.':payroll.adjustments.manage')->name('adjustments.update');
+    Route::delete('adjustments/{kind}/{id}', [PayrollAdjustmentController::class, 'destroy'])->middleware(PermissionMiddleware::class.':payroll.adjustments.manage')->name('adjustments.destroy');
 
     Route::get('settings', [PayrollSettingsController::class, 'index'])->middleware(PermissionMiddleware::class.':payroll.settings.manage')->name('settings.index');
     Route::put('settings', [PayrollSettingsController::class, 'update'])->middleware(PermissionMiddleware::class.':payroll.settings.manage')->name('settings.update');

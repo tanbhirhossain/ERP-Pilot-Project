@@ -72,4 +72,44 @@ final class PayrollAdjustmentService
             }
         });
     }
+
+    public function update(string $kind, int $id, array $data): void
+    {
+        $model = $this->resolve($kind, $id);
+
+        $patch = [
+            'name' => $data['name'],
+            'calculation_type' => $data['calculation_type'],
+            'amount' => $data['amount'],
+            'percentage_base' => $data['percentage_base'] ?? 'basic',
+            'effective_from' => $data['effective_from'],
+            'effective_to' => $data['effective_to'] ?? null,
+        ];
+        if ($kind === 'benefit') {
+            $patch['taxable'] = (bool) ($data['taxable'] ?? true);
+            $patch['pf_eligible'] = (bool) ($data['pf_eligible'] ?? false);
+            $patch['auto_apply'] = (bool) ($data['auto_apply'] ?? false);
+        } elseif ($kind === 'deduction') {
+            $patch['auto_apply'] = (bool) ($data['auto_apply'] ?? false);
+        }
+
+        DB::transaction(fn () => $model->update($patch));
+    }
+
+    public function delete(string $kind, int $id): void
+    {
+        $model = $this->resolve($kind, $id);
+
+        DB::transaction(fn () => $model->delete());
+    }
+
+    private function resolve(string $kind, int $id): object
+    {
+        return match ($kind) {
+            'benefit' => SalaryBenefitTemplate::query()->findOrFail($id),
+            'deduction' => SalaryDeductionTemplate::query()->findOrFail($id),
+            'employee' => EmployeeRecurringAdjustment::query()->findOrFail($id),
+            default => abort(404),
+        };
+    }
 }
