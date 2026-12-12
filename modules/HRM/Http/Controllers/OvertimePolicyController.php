@@ -22,12 +22,14 @@ class OvertimePolicyController extends Controller
     {
         $data = $r->validate([
             'name' => ['required', 'string', 'max:120'],
-            'max_daily_hours' => ['required', 'numeric', 'min:0', 'max:24'],
-            'max_monthly_hours' => ['required', 'numeric', 'min:0', 'max:500'],
-            'ot_rate' => ['required', 'numeric', 'min:0', 'max:10'],
-            'holiday_rate' => ['required', 'numeric', 'min:0', 'max:10'],
+            'employment_type' => ['nullable', 'string', 'max:50'],
+            'max_ot_hours_daily' => ['required', 'numeric', 'min:0', 'max:24'],
+            'max_ot_hours_monthly' => ['required', 'numeric', 'min:0', 'max:500'],
+            'ot_rate_multiplier' => ['required', 'numeric', 'min:0', 'max:10'],
+            'holiday_ot_rate' => ['required', 'numeric', 'min:0', 'max:10'],
             'extra_duty_rate' => ['required', 'numeric', 'min:0', 'max:10'],
             'requires_approval' => ['boolean'],
+            'approval_levels' => ['nullable', 'integer', 'min:1', 'max:10'],
             'is_active' => ['boolean'],
         ]);
         OvertimePolicy::create($data);
