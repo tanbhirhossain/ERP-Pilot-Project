@@ -451,7 +451,7 @@ async function runExport(format: 'excel' | 'pdf') {
 
         const response = await fetch(target, {
             credentials: 'same-origin',
-            headers: { Accept: 'application/octet-stream, application/pdf, */*' },
+            headers: { Accept: 'application/octet-stream, application/pdf, */*', 'X-Requested-With': 'XMLHttpRequest' },
         });
 
         if (!response.ok) throw new Error(await describeFailure(response));
@@ -619,7 +619,7 @@ const savingView = ref(false);
 
 async function loadViews(): Promise<void> {
     try {
-        const res = await fetch(route('core.saved-views.index', { tableKey: props.routeName }), { headers: { Accept: 'application/json' } });
+        const res = await fetch(route('core.saved-views.index', { tableKey: props.routeName }), { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
         if (res.ok) views.value = (await res.json()).views ?? [];
     } catch {
         /* views are a convenience — never block the table */
