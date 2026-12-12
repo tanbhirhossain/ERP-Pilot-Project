@@ -35,7 +35,12 @@ class PayrollBankAccountImportController extends Controller
 
     public function preview(Request $r): RedirectResponse
     {
-        $r->validate(['file' => ['required', 'file', 'mimes:xlsx,xls,csv', 'max:20480']]);
+        $r->validate(['file' => ['required', 'file', 'max:20480', function ($attr, $value, $fail): void {
+            $ext = strtolower((string) $value->getClientOriginalExtension());
+            if (! in_array($ext, ['xlsx', 'xls', 'csv'], true)) {
+                $fail('The file must be a spreadsheet: .xlsx, .xls, or .csv.');
+            }
+        }]]);
 
         $file = $r->file('file');
         $name = $file->getClientOriginalName();

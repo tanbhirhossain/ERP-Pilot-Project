@@ -66,6 +66,7 @@ const cashTotal = computed(() => p.preview?.cash_rows ?? 0);
                     <div>
                         <Label>Staff spreadsheet (.xlsx, .xls, .csv)</Label>
                         <Input type="file" accept=".xlsx,.xls,.csv" class="mt-1" @change="onPick" />
+                        <p v-if="upload.errors.file" class="mt-1 text-xs text-destructive">{{ upload.errors.file }}</p>
                         <p class="mt-1 text-xs text-muted-foreground">
                             Needed columns: an employee ID, and a bank account number. The payment method
                             and bank name columns are read when present.
