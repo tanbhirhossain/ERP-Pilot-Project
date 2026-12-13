@@ -12,6 +12,7 @@ const { confirm } = useConfirm();
 defineProps<{ transfer:Transfer }>();
 async function ship(id:number){ if(await confirm({ description: 'Ship this transfer? Stock will be deducted from source.', danger: false })) router.post(route('inventory.transfers.ship', id), {}, {preserveScroll:true}); }
 async function receive(id:number){ if(await confirm({ description: 'Receive this transfer? Stock will be added to destination.', danger: false })) router.post(route('inventory.transfers.receive', id), {}, {preserveScroll:true}); }
+async function cancelTr(id:number, no:string, inTransit:boolean){ if(await confirm({ title: `Cancel ${no}?`, description: inTransit ? 'The shipped stock will be returned to the source warehouse.' : 'This draft transfer will be cancelled.', confirmLabel: 'Cancel transfer' })) router.post(route('inventory.transfers.cancel', id), {}, {preserveScroll:true}); }
 async function tone(s:string){ if(s==='received') return 'success'; if(s==='in_transit') return 'info'; if(s==='draft') return 'warning'; return 'neutral'; }
 </script>
 <template>
@@ -24,6 +25,7 @@ async function tone(s:string){ if(s==='received') return 'success'; if(s==='in_t
         <div class="flex gap-2">
             <Button v-if="transfer.status==='draft' || transfer.status==='pending'" @click="ship(transfer.id)" size="sm">Ship</Button>
             <Button v-if="transfer.status==='in_transit'" @click="receive(transfer.id)" size="sm" class="bg-emerald-600 hover:bg-emerald-700">Receive</Button>
+            <Button v-if="transfer.status==='draft' || transfer.status==='pending' || transfer.status==='in_transit'" @click="cancelTr(transfer.id, transfer.transfer_no, transfer.status==='in_transit')" size="sm" variant="destructive">Cancel</Button>
             <Link :href="route('inventory.transfers.edit', transfer.id)"><Button variant="outline" size="sm">Edit</Button></Link>
           </div>
       </template>

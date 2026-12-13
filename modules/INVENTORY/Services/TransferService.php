@@ -150,11 +150,43 @@ class TransferService
 
     public function cancel(Transfer $transfer, ?string $reason = null): Transfer
     {
-        if (in_array($transfer->status, ['received', 'cancelled'], true)) {
+        if (! $transfer->canCancel()) {
             throw new \DomainException('Cannot cancel in status: '.$transfer->status);
         }
-        $transfer->update(['status' => 'cancelled', 'notes' => ($transfer->notes ? $transfer->notes."\n" : '').'Cancelled: '.($reason ?? 'No reason')]);
 
-        return $transfer;
+        return DB::transaction(function () use ($transfer, $reason): Transfer {
+            // SQA-077 — cancelling an in-transit transfer must return the shipped stock to
+            // the source: otherwise the relieved qty/cost vanishes (source gave it up, the
+            // destination never books it). Drafts have nothing shipped, so nothing to restock.
+            foreach ($transfer->items as $item) {
+                $returnQty = (float) $item->qty_shipped - (float) $item->qty_received;
+                if ($returnQty <= 0) {
+                    continue;
+                }
+                $unitCost = (float) $item->unit_cost;
+                if ($unitCost <= 0) {
+                    $unitCost = (float) StockMove::where('reference_no', $transfer->transfer_no)
+                        ->where('direction', 'out')->where('product_id', $item->product_id)
+                        ->where('warehouse_id', $transfer->from_warehouse_id)
+                        ->when($item->variant_id, fn ($q) => $q->where('variant_id', $item->variant_id), fn ($q) => $q->whereNull('variant_id'))
+                        ->orderByDesc('id')->value('unit_cost');
+                }
+                $this->stockService->move(new StockMoveData(
+                    productId: $item->product_id,
+                    variantId: $item->variant_id,
+                    warehouseId: $transfer->from_warehouse_id,
+                    locationId: null,
+                    qty: $returnQty,
+                    direction: 'in',
+                    unitCost: $unitCost,
+                    referenceType: 'transfer_cancel',
+                    referenceNo: $transfer->transfer_no,
+                    reason: "Transfer {$transfer->transfer_no} cancelled, stock returned to {$transfer->fromWarehouse?->name}",
+                ));
+            }
+            $transfer->update(['status' => 'cancelled', 'notes' => ($transfer->notes ? $transfer->notes."\n" : '').'Cancelled: '.($reason ?? 'No reason')]);
+
+            return $transfer;
+        });
     }
 }
