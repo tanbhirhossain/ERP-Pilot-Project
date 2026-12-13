@@ -21,9 +21,12 @@ class JournalController extends Controller
     public function index(Request $r): Response
     {
         $dt = DataTableQuery::fromRequest($r, ['journal_no', 'journal_date', 'created_at'], ['type', 'status', 'fiscal_year_id', 'date_from', 'date_to']);
+        // SQA-100 — /accounts/vouchers is the journals page filtered to PV/RV/CV/BV.
+        $voucherMode = $r->route()->getName() === 'accounts.vouchers.index';
 
         return Inertia::render('ACCOUNTS::Journals/Index', [
-            'journals' => PaginatedResource::from($this->svc->paginate($dt)->through(fn (Journal $j) => [
+            'voucherMode' => $voucherMode,
+            'journals' => PaginatedResource::from($this->svc->paginate($dt, $voucherMode ? JournalService::VOUCHER_TYPES : null)->through(fn (Journal $j) => [
                 'id' => $j->id, 'journal_no' => $j->journal_no, 'reference_no' => $j->reference_no, 'journal_date' => $j->journal_date->format('Y-m-d'),
                 'type' => $j->type, 'narration' => $j->narration, 'total_debit' => $j->total_debit, 'total_credit' => $j->total_credit,
                 'status' => $j->status, 'lines_count' => $j->lines_count, 'created_at' => $j->created_at?->toIso8601String(),
@@ -31,9 +34,10 @@ class JournalController extends Controller
         ]);
     }
 
-    public function create(): Response
+    public function create(Request $r): Response
     {
         return Inertia::render('ACCOUNTS::Journals/Create', [
+            'voucherMode' => $r->route()->getName() === 'accounts.vouchers.create',
             'accountOptions' => $this->accounts->options(null, 100),
             'todaysJournals' => Journal::query()->whereDate('journal_date', today())->latest('id')->limit(25)
                 ->get(['id', 'journal_no', 'type', 'status', 'total_debit', 'narration']),

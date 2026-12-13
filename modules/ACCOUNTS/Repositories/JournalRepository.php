@@ -14,9 +14,12 @@ class JournalRepository implements JournalRepositoryInterface
 {
     use BuildsDatatableQueries;
 
-    public function paginate(DataTableQuery $dt): LengthAwarePaginator
+    public function paginate(DataTableQuery $dt, ?array $onlyTypes = null): LengthAwarePaginator
     {
         $q = $this->baseQuery();
+        if ($onlyTypes !== null) {
+            $q->whereIn('acc_journals.type', $onlyTypes);
+        }
         $this->applyDataTable($q, $dt, $this->searchColumns(), $this->sortable(), $this->filters());
 
         return $q->paginate($dt->perPage, ['*'], 'page', $dt->page)->withQueryString();

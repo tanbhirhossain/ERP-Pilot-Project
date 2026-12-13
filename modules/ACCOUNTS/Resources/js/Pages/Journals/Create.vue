@@ -15,7 +15,7 @@ import FormActions from '@core/Components/FormActions.vue';
 import StatusBadge from '@core/Components/StatusBadge.vue';
 
 import { useUnsavedGuard } from '@core/Composables/useUnsavedGuard';
-defineProps<{ accountOptions: SelectOption[]; todaysJournals?: { id: number; journal_no: string; type: string; status: string; total_debit: string | number; narration: string | null }[] }>();
+const props = withDefaults(defineProps<{ voucherMode?: boolean; accountOptions: SelectOption[]; todaysJournals?: { id: number; journal_no: string; type: string; status: string; total_debit: string | number; narration: string | null }[] }>(), { voucherMode: false });
 
 /** Mirrors StoreJournalRequest: lines.*.min = 2, lines.*.max = 50. */
 const MIN_LINES = 2;
@@ -149,15 +149,15 @@ function submit() {
 </script>
 
 <template>
-    <AdminLayout :breadcrumbs="[{ title: 'Accounts' }, { title: 'Journals', href: route('accounts.journals.index') }, { title: 'Create' }]">
-        <Head title="Create Journal" />
+    <AdminLayout :breadcrumbs="[{ title: 'Accounts' }, props.voucherMode ? { title: 'Vouchers', href: route('accounts.vouchers.index') } : { title: 'Journals', href: route('accounts.journals.index') }, { title: 'Create' }]">
+        <Head :title="props.voucherMode ? 'Create Voucher' : 'Create Journal'" />
 
         <div class="space-y-4">
             <PageHeader
-                title="New Journal Entry"
+                :title="props.voucherMode ? 'New Voucher' : 'New Journal Entry'"
                 description="Double-entry voucher — every line posts to one COA account. Debits must equal credits before the entry can be saved."
                 :icon="BookOpen"
-                :actions="[{ label: 'Back to journals', href: route('accounts.journals.index'), variant: 'outline', icon: ArrowLeft }]"
+                :actions="props.voucherMode ? [{ label: 'Back to vouchers', href: route('accounts.vouchers.index'), variant: 'outline', icon: ArrowLeft }] : [{ label: 'Back to journals', href: route('accounts.journals.index'), variant: 'outline', icon: ArrowLeft }]"
             />
 
             <!--

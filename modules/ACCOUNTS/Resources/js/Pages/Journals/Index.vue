@@ -12,7 +12,8 @@ import type { Paginator } from '@core/types';
 import { formatCurrency, formatDate } from '@core/Utils/format';
 
 interface Row { id:number; journal_no:string; reference_no?:string; journal_date:string; type:string; narration?:string; total_debit:string; total_credit:string; status:string; lines_count:number; created_at:string }
-defineProps<{ journals: Paginator<Row> }>();
+// SQA-100 — voucherMode: the /accounts/vouchers alias (PV/RV/CV/BV only).
+const props = withDefaults(defineProps<{ journals: Paginator<Row>; voucherMode?: boolean }>(), { voucherMode: false });
 const columns: DataTableColumn[] = [
   {key:'journal_no',label:'Journal No',sortable:true,width:'9rem'},
   {key:'journal_date',label:'Date',sortable:true,width:'8rem'},
@@ -28,13 +29,13 @@ function confirmDelete(){ if(!pending.value) return; processing.value=true; rout
 function tone(s:string){ if(s==='posted') return 'success'; if(s==='draft') return 'warning'; if(s==='void') return 'danger'; return 'neutral'; }
 </script>
 <template>
-  <AdminLayout :breadcrumbs="[{title:'Accounts'},{title:'Journals'}]">
-    <Head title="Journals" />
+  <AdminLayout :breadcrumbs="[{title:'Accounts'},{title: props.voucherMode ? 'Vouchers' : 'Journals'}]">
+    <Head :title="props.voucherMode ? 'Vouchers' : 'Journals'" />
     <PageHeader
-      title="Journals"
-      description="Double-entry heart — every journal balances Dr = Cr. Draft → Posted (ledger) → Void (reversal). Types: JV/PV/RV/CV/BV/SV."
+      :title="props.voucherMode ? 'Vouchers' : 'Journals'"
+      :description="props.voucherMode ? 'Payment, receipt, contra and bank vouchers — PV/RV/CV/BV. Draft → Posted (ledger) → Void (reversal).' : 'Double-entry heart — every journal balances Dr = Cr. Draft → Posted (ledger) → Void (reversal). Types: JV/PV/RV/CV/BV/SV.'"
       :icon="BookOpen"
-      :actions="[{ label:'New Journal', route:'accounts.journals.create', icon: Plus, variant:'default' }]"
+      :actions="props.voucherMode ? [{ label:'New Voucher', route:'accounts.vouchers.create', icon: Plus, variant:'default' }] : [{ label:'New Journal', route:'accounts.journals.create', icon: Plus, variant:'default' }]"
     >
       <div class="bg-card border rounded-xl p-3 shadow-sm flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-amber-500"></span> Draft — editable</span>
@@ -43,7 +44,7 @@ function tone(s:string){ if(s==='posted') return 'success'; if(s==='draft') retu
         <span class="ml-auto hidden sm:inline-flex items-center gap-1.5"><ShieldCheck class="size-3.5" /> Only posted rows affect TB/PL/BS</span>
       </div>
 
-      <DataTable route-name="accounts.journals.index" title="Journals" :columns="columns" :rows="journals.data" :meta="journals.meta" search-placeholder="Search journal no, ref, narration…">
+      <DataTable :route-name="props.voucherMode ? 'accounts.vouchers.index' : 'accounts.journals.index'" :title="props.voucherMode ? 'Vouchers' : 'Journals'" :columns="columns" :rows="journals.data" :meta="journals.meta" search-placeholder="Search journal no, ref, narration…">
         <template #cell-journal_no="{row}"><Link :href="route('accounts.journals.show', row.id)" class="text-foreground font-mono text-xs font-semibold hover:underline">{{ row.journal_no }}</Link></template>
         <template #cell-journal_date="{row}"><span class="text-sm whitespace-nowrap tabular-nums">{{ formatDate(row.journal_date) }}</span></template>
         <template #cell-type="{row}"><span class="bg-muted text-muted-foreground rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold">{{ row.type }}</span></template>

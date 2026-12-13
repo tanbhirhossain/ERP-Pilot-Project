@@ -24,9 +24,12 @@ class JournalService
 {
     public function __construct(private readonly JournalRepositoryInterface $repo) {}
 
-    public function paginate(DataTableQuery $dt): LengthAwarePaginator
+    // SQA-100 — the vouchers route is an alias to journals showing only these types.
+    public const VOUCHER_TYPES = ['PV', 'RV', 'CV', 'BV'];
+
+    public function paginate(DataTableQuery $dt, ?array $onlyTypes = null): LengthAwarePaginator
     {
-        return $this->repo->paginate($dt);
+        return $this->repo->paginate($dt, $onlyTypes);
     }
 
     public function exportBuilder(DataTableQuery $dt): Builder
