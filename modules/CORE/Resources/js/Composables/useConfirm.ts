@@ -19,6 +19,9 @@ const CONSTRUCTIVE_VERBS = [
     'import', 'mark', 'set', 'update', 'edit', 'enable', 'restore', 'assign', 'link', 'apply', 'build',
     'generate', 'recalculate', 'recalc', 'rebuild', 'commit', 'run', 'adopt', 'attach', 'convert', 'release',
     'refresh', 'move', 'fill', 'fix', 'roll', 'book', 'pay', 'close', 'open', 'lock', 'unlock',
+    // SQA-076 — transfer verbs: without 'receive' the Receive dialog derived "Add" from
+    // "Stock will be added to destination", and the Ship dialog fell back to a red "Confirm".
+    'ship', 'receive',
 ];
 
 export interface DerivedAction {
