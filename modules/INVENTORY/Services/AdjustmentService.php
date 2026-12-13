@@ -53,6 +53,11 @@ class AdjustmentService
         if (! $adj->canApprove()) {
             throw new \DomainException('Cannot approve in status: '.$adj->status);
         }
+        // SQA-083 — segregation of duties: an adjustment moves stock value (and GL 1200
+        // since SQA-078), so the creator cannot approve their own. Ask a second user.
+        if ($adj->created_by !== null && (int) $adj->created_by === (int) auth()->id()) {
+            throw new \DomainException('You cannot approve your own adjustment. Ask another user to approve it.');
+        }
         $adj->update(['status' => 'approved', 'approved_by' => auth()->id(), 'approved_at' => now()]);
 
         return $adj;

@@ -10,7 +10,7 @@ import StaticTable from '@core/Components/StaticTable.vue';
 import { useConfirm } from '@core/Composables/useConfirm';
 const { confirm } = useConfirm();
 defineProps<{ adjustment:Adjustment }>();
-async function approve(id:number){ router.post(route('inventory.adjustments.approve', id)); }
+async function approve(id:number){ if(await confirm({ title: 'Approve this adjustment?', description: 'Approval moves stock value. The creator cannot approve their own adjustment.', confirmLabel: 'Approve' })) router.post(route('inventory.adjustments.approve', id)); }
 async function postAdj(id:number){ if(await confirm({ description: 'Post this adjustment? Stock will be updated.', danger: false })) router.post(route('inventory.adjustments.post', id)); }
 async function tone(s:string){ if(s==='posted') return 'success'; if(s==='approved') return 'info'; if(s==='draft') return 'warning'; return 'neutral'; }
 </script>
