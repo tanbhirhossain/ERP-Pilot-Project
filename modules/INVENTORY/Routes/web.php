@@ -7,6 +7,7 @@ use Modules\INVENTORY\Http\Controllers\BrandController;
 use Modules\INVENTORY\Http\Controllers\CategoryController;
 use Modules\INVENTORY\Http\Controllers\CountController;
 use Modules\INVENTORY\Http\Controllers\KitController;
+use Modules\INVENTORY\Http\Controllers\LocationController;
 use Modules\INVENTORY\Http\Controllers\MovementController;
 use Modules\INVENTORY\Http\Controllers\OptionsController;
 use Modules\INVENTORY\Http\Controllers\PosCatalogController;
@@ -74,6 +75,10 @@ Route::middleware(['web', 'auth'])->prefix('inventory')->name('inventory.')->gro
     Route::get('warehouses/{warehouse}/edit', [WarehouseController::class, 'edit'])->middleware(PermissionMiddleware::class.':inventory.warehouses.manage')->name('warehouses.edit');
     Route::put('warehouses/{warehouse}', [WarehouseController::class, 'update'])->middleware(PermissionMiddleware::class.':inventory.warehouses.manage')->name('warehouses.update');
     Route::delete('warehouses/{warehouse}', [WarehouseController::class, 'destroy'])->middleware(PermissionMiddleware::class.':inventory.warehouses.manage')->name('warehouses.destroy');
+    // SQA-072 — bins/shelves, managed inline on the warehouse Show card.
+    Route::post('warehouses/{warehouse}/locations', [LocationController::class, 'store'])->middleware(PermissionMiddleware::class.':inventory.warehouses.manage')->name('warehouses.locations.store');
+    Route::put('locations/{location}', [LocationController::class, 'update'])->middleware(PermissionMiddleware::class.':inventory.warehouses.manage')->name('warehouses.locations.update');
+    Route::delete('locations/{location}', [LocationController::class, 'destroy'])->middleware(PermissionMiddleware::class.':inventory.warehouses.manage')->name('warehouses.locations.destroy');
 
     // ── Stocks ───────────────────────────────────────────────────────────
     Route::get('stocks', [StockController::class, 'index'])->middleware(PermissionMiddleware::class.':inventory.stocks.view')->name('stocks.index');
