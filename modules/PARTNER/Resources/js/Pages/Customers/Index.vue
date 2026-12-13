@@ -47,8 +47,8 @@ function statusTone(s:string){ if(s==='approved') return 'success' as const; if(
       <template #cell-actions="{row}">
         <div class="flex justify-end gap-1">
           <Link :href="route('partner.customers.show',row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent" title="View"><Eye class="size-4"/></Link>
-          <Link :href="route('partner.customers.edit',row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent"><Pencil class="size-4"/></Link>
-          <button @click="askDelete(row)" class="size-8 grid place-items-center rounded-md hover:bg-destructive/10 hover:text-destructive"><Trash2 class="size-4"/></button>
+          <Link :href="route('partner.customers.edit',row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent" title="Edit"><Pencil class="size-4"/></Link>
+          <button @click="askDelete(row)" class="size-8 grid place-items-center rounded-md hover:bg-destructive/10 hover:text-destructive" title="Delete"><Trash2 class="size-4"/></button>
         </div>
       </template>
     </DataTable>

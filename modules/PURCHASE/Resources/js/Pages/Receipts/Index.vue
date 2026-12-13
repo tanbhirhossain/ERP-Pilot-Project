@@ -28,7 +28,7 @@ function tone(s:string){ if(['posted','received','confirmed'].includes(s)) retur
       <template #cell-vendor="{row}"><span class="text-sm">{{ row.vendor?.name || '—' }}</span></template>
       <template #cell-total_amount="{row}"><span class="font-mono font-bold">{{ formatCurrency(Number(row.total_amount)) }}</span></template>
       <template #cell-status="{row}"><StatusBadge :label="row.status" :tone="tone(row.status)" /></template>
-      <template #cell-actions="{row}"><Link :href="route('purchase.receipts.show', row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent"><Eye class="size-4" /></Link></template>
+      <template #cell-actions="{row}"><Link :href="route('purchase.receipts.show', row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent" title="View"><Eye class="size-4" /></Link></template>
     </DataTable>
       </PageHeader>
   </AdminLayout>

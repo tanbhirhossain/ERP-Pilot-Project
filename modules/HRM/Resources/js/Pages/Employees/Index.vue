@@ -104,8 +104,8 @@ function confirmDelete(){ if(!pending.value) return; processing.value=true; rout
       <template #cell-joining_date="{row}"><span class="text-sm text-muted-foreground">{{ row.joining_date?formatDate(row.joining_date):'—' }}</span></template>
       <template #cell-actions="{row}"><div class="flex justify-end gap-1">
         <Link :href="route('hrm.employees.show',row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent" title="View"><Eye class="size-4"/></Link>
-        <Link :href="route('hrm.employees.edit',row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent"><Pencil class="size-4"/></Link>
-        <button @click="askDelete(row)" class="size-8 grid place-items-center rounded-md hover:bg-destructive/10 hover:text-destructive"><Trash2 class="size-4"/></button>
+        <Link :href="route('hrm.employees.edit',row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent" title="Edit"><Pencil class="size-4"/></Link>
+        <button @click="askDelete(row)" class="size-8 grid place-items-center rounded-md hover:bg-destructive/10 hover:text-destructive" title="Delete"><Trash2 class="size-4"/></button>
       </div></template>
     </DataTable>
     <ConfirmDialog v-model:open="confirmOpen" :processing="processing" title="Delete employee?" :description="`Delete ${pending?.full_name} (${pending?.employee_id})?`" confirm-label="Delete" @confirm="confirmDelete"/>

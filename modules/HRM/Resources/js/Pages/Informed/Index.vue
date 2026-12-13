@@ -48,10 +48,10 @@ async function reject(id:number){ if(await confirm({ description: 'Reject this n
       <template #cell-status="{row}"><span class="px-2.5 py-0.5 rounded-full text-xs font-medium" :class="row.status==='Pending'?'bg-amber-100 text-amber-700 border border-amber-200': row.status==='Acknowledged'?'bg-emerald-100 text-emerald-700 border border-emerald-200': row.status==='Rejected'?'bg-red-100 text-red-700 border border-red-200':'bg-muted'">{{ row.status }}</span></template>
       <template #cell-actions="{row}">
         <div class="flex justify-end gap-1">
-          <Link :href="route('hrm.informed.show',row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent"><Eye class="size-4"/></Link>
+          <Link :href="route('hrm.informed.show',row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent" title="View"><Eye class="size-4"/></Link>
           <button v-if="row.status==='Pending'" @click="ack(row.id)" class="size-8 grid place-items-center rounded-md bg-emerald-500 text-white hover:bg-emerald-600" title="Acknowledge"><Check class="size-4"/></button>
           <button v-if="row.status==='Pending'" @click="reject(row.id)" class="size-8 grid place-items-center rounded-md bg-red-500 text-white hover:bg-red-600" title="Reject"><X class="size-4"/></button>
-          <button @click="askDelete(row)" class="size-8 grid place-items-center rounded-md hover:bg-destructive/10 hover:text-destructive"><Trash2 class="size-4"/></button>
+          <button @click="askDelete(row)" class="size-8 grid place-items-center rounded-md hover:bg-destructive/10 hover:text-destructive" title="Delete"><Trash2 class="size-4"/></button>
         </div>
       </template>
     </DataTable>

@@ -35,7 +35,7 @@ function confirmDelete(){ if(!pending.value) return; processing.value=true; rout
       <template #cell-grade="{row}"><span class="text-sm">{{ row.grade || '—' }}</span></template>
       <template #cell-is_active="{row}"><span class="px-2 py-0.5 rounded-full text-xs font-medium" :class="row.is_active?'bg-emerald-500/10 text-emerald-600':'bg-zinc-500/10 text-zinc-600'">{{ row.is_active?'Active':'Inactive' }}</span></template>
       <template #cell-created_at="{row}"><span class="text-sm text-muted-foreground">{{ formatDate(row.created_at) }}</span></template>
-      <template #cell-actions="{row}"><div class="flex justify-end gap-1"><Link :href="route('hrm.designations.edit',row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent"><Pencil class="size-4"/></Link><button @click="askDelete(row)" class="size-8 grid place-items-center rounded-md hover:bg-destructive/10 hover:text-destructive"><Trash2 class="size-4"/></button></div></template>
+      <template #cell-actions="{row}"><div class="flex justify-end gap-1"><Link :href="route('hrm.designations.edit',row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent" title="Edit"><Pencil class="size-4"/></Link><button @click="askDelete(row)" class="size-8 grid place-items-center rounded-md hover:bg-destructive/10 hover:text-destructive" title="Delete"><Trash2 class="size-4"/></button></div></template>
     </DataTable>
     <ConfirmDialog v-model:open="confirmOpen" :processing="processing" title="Delete designation?" :description="`Delete ${pending?.name}?`" confirm-label="Delete" @confirm="confirmDelete"/>
       </PageHeader>

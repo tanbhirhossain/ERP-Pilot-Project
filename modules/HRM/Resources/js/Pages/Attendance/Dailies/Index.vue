@@ -55,7 +55,7 @@ function statusClass(s:string){
         <template #cell-total_overtime_hours="{row}"><span class="font-mono" :class="Number(row.total_overtime_hours)>0?'text-amber-600 font-semibold':''">{{ row.total_overtime_hours }}h</span></template>
         <template #cell-grand_total_hours="{row}"><span class="font-mono font-bold">{{ row.grand_total_hours }}h</span></template>
         <template #cell-status="{row}"><span class="px-2.5 py-1 rounded-full text-xs font-medium border" :class="statusClass(String(row.status))">{{ row.status }}</span></template>
-        <template #cell-actions="{row}"><button @click="del(row.id)" class="size-8 grid place-items-center rounded-md hover:bg-destructive/10 hover:text-destructive"><Trash2 class="size-4"/></button></template>
+        <template #cell-actions="{row}"><button @click="del(row.id)" class="size-8 grid place-items-center rounded-md hover:bg-destructive/10 hover:text-destructive" title="Delete"><Trash2 class="size-4"/></button></template>
       </DataTable>
     </PageHeader>
   </AdminLayout>

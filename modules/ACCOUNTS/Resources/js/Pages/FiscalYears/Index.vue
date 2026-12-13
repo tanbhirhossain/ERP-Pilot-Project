@@ -41,7 +41,7 @@ function tone(s:string){ if(s==='open') return 'success'; if(s==='closed') retur
         <template #cell-start_date="{row}"><span class="text-sm font-medium">{{ formatDate(row.start_date) }}</span></template>
         <template #cell-end_date="{row}"><span class="text-sm font-medium">{{ formatDate(row.end_date) }}</span></template>
         <template #cell-status="{row}"><StatusBadge :label="row.status" :tone="tone(row.status)" /></template>
-        <template #cell-actions="{row}"><Link :href="route('accounts.fiscal-years.show',row.id)" class="size-8 grid place-items-center rounded-lg hover:bg-accent transition ml-auto"><Eye class="size-4"/></Link></template>
+        <template #cell-actions="{row}"><Link :href="route('accounts.fiscal-years.show',row.id)" class="size-8 grid place-items-center rounded-lg hover:bg-accent transition ml-auto" title="View"><Eye class="size-4"/></Link></template>
       </DataTable>
     </PageHeader>
   </AdminLayout>

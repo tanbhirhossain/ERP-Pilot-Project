@@ -31,8 +31,8 @@ function testDevice(id:number){ router.post(route('hrm.devices.test',id),{},{pre
       <template #cell-last_sync_at="{row}"><span class="text-sm text-muted-foreground">{{ row.last_sync_at ? formatDate(row.last_sync_at) : 'Never' }}</span></template>
       <template #cell-actions="{row}"><div class="flex justify-end gap-1">
         <button @click="testDevice(row.id)" class="size-8 grid place-items-center rounded-md hover:bg-blue-500/10 hover:text-blue-600" title="Test connection"><Play class="size-4"/></button>
-        <Link :href="route('hrm.devices.edit',row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent"><Pencil class="size-4"/></Link>
-        <button @click="askDelete(row)" class="size-8 grid place-items-center rounded-md hover:bg-destructive/10 hover:text-destructive"><Trash2 class="size-4"/></button>
+        <Link :href="route('hrm.devices.edit',row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent" title="Edit"><Pencil class="size-4"/></Link>
+        <button @click="askDelete(row)" class="size-8 grid place-items-center rounded-md hover:bg-destructive/10 hover:text-destructive" title="Delete"><Trash2 class="size-4"/></button>
       </div></template>
     </DataTable>
     <ConfirmDialog v-model:open="confirmOpen" :processing="processing" title="Delete device?" :description="`Delete ${pending?.name}?`" confirm-label="Delete" @confirm="confirmDelete"/>

@@ -313,7 +313,7 @@ const draft = computed(() => rfq.value.status === 'draft');
                         <td class="text-right">
                             <div v-if="canManage && rfq.status === 'sent' && !awarded" class="flex justify-end gap-1">
                                 <Button size="sm" variant="ghost" class="h-7 px-2" @click="openQuote(q.vendor_id)">Update</Button>
-                                <Button size="sm" variant="ghost" class="h-7 px-2 text-muted-foreground hover:text-destructive" @click="withdraw(q)">
+                                <Button size="sm" variant="ghost" class="h-7 px-2 text-muted-foreground hover:text-destructive" title="Withdraw" @click="withdraw(q)">
                                     <Trash2 class="size-3.5" />
                                 </Button>
                             </div>

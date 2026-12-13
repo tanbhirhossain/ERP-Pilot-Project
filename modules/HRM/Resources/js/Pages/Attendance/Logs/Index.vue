@@ -38,7 +38,7 @@ function addManual(){ router.post(route('hrm.attendance.manual'),manual.value,{o
         <template #cell-punch_time="{row}"><span class="text-sm font-mono">{{ formatDateTime(row.punch_time) }}</span></template>
         <template #cell-punch_type="{row}"><span class="px-2 py-0.5 rounded-full text-xs font-medium" :class="row.punch_type==='IN'?'bg-emerald-500/10 text-emerald-600': row.punch_type==='OUT'?'bg-red-500/10 text-red-600':'bg-muted text-muted-foreground'">{{ row.punch_type }}</span></template>
         <template #cell-is_processed="{row}"><span class="px-2 py-0.5 rounded-full text-xs font-medium" :class="row.is_processed?'bg-emerald-500/10 text-emerald-600':'bg-amber-500/10 text-amber-600'">{{ row.is_processed?'✓ Processed':'Pending' }}</span></template>
-        <template #cell-actions="{row}"><button @click="del(row.id)" class="size-8 grid place-items-center rounded-md hover:bg-destructive/10 hover:text-destructive"><Trash2 class="size-4"/></button></template>
+        <template #cell-actions="{row}"><button @click="del(row.id)" class="size-8 grid place-items-center rounded-md hover:bg-destructive/10 hover:text-destructive" title="Delete"><Trash2 class="size-4"/></button></template>
       </DataTable>
     </PageHeader>
   </AdminLayout>

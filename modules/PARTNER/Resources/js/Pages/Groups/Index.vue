@@ -36,7 +36,7 @@ function confirmDelete(){ if(!pending.value) return; processing.value=true; rout
       <template #cell-parent="{row}"><span class="text-sm">{{ row.parent?.name || '—' }}</span></template>
       <template #cell-partners_count="{row}"><span class="inline-flex items-center gap-1 text-sm"><Users class="size-3"/>{{ row.partners_count }}</span></template>
       <template #cell-is_active="{row}"><StatusBadge :label="row.is_active?'Active':'Inactive'" :tone="row.is_active?'success':'neutral'" /></template>
-      <template #cell-actions="{row}"><div class="flex justify-end gap-1"><Link :href="route('partner.groups.edit',row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent"><Pencil class="size-4"/></Link><button @click="askDelete(row)" class="size-8 grid place-items-center rounded-md hover:bg-destructive/10 hover:text-destructive"><Trash2 class="size-4"/></button></div></template>
+      <template #cell-actions="{row}"><div class="flex justify-end gap-1"><Link :href="route('partner.groups.edit',row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent" title="Edit"><Pencil class="size-4"/></Link><button @click="askDelete(row)" class="size-8 grid place-items-center rounded-md hover:bg-destructive/10 hover:text-destructive" title="Delete"><Trash2 class="size-4"/></button></div></template>
     </DataTable>
     <ConfirmDialog v-model:open="confirmOpen" :processing="processing" title="Delete group?" :description="`Delete ${pending?.name}? Ensure no partners or child groups remain.`" confirm-label="Delete" @confirm="confirmDelete" />
       </PageHeader>
