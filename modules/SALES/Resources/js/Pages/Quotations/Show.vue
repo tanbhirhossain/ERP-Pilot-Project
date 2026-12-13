@@ -10,7 +10,12 @@ import SearchableSelect from '@core/Components/SearchableSelect.vue';
 import StatusBadge from '@core/Components/StatusBadge.vue';
 import { formatCurrency, formatDate } from '@core/Utils/format';
 import StaticTable from '@core/Components/StaticTable.vue';
+import { useConfirm } from '@core/Composables/useConfirm';
+const { confirm } = useConfirm();
 defineProps<{ quotation:Quotation }>();
+// SQA-085 — the sent/accepted pipeline stages existed in routes+service but had zero UI.
+async function sendQ(id:number){ if(await confirm({ title: 'Send this quotation?', description: 'The customer will see it as sent.', confirmLabel: 'Send' })) router.post(route('sales.quotations.send', id), {}, {preserveScroll:true}); }
+async function acceptQ(id:number){ if(await confirm({ title: 'Accept this quotation?', description: 'It can then be converted to an order.', confirmLabel: 'Accept' })) router.post(route('sales.quotations.accept', id), {}, {preserveScroll:true}); }
 // E2E BUG-014: conversion needs a fulfilling warehouse, but the old button POSTed without one —
 // the server rejected it and the error never surfaced, so every click failed silently. The dialog
 // collects the warehouse first; the button stays disabled until one is picked.
@@ -31,6 +36,8 @@ function convert(id:number){
       </template>
       <template #actions>
         <div class="flex gap-2">
+            <Button v-if="quotation.status==='draft'" @click="sendQ(quotation.id)" size="sm" variant="outline">Send</Button>
+            <Button v-if="quotation.status==='draft' || quotation.status==='sent'" @click="acceptQ(quotation.id)" size="sm" variant="outline">Accept</Button>
             <Button v-if="quotation.status==='sent' || quotation.status==='draft'" @click="openConvert" size="sm" class="bg-emerald-600 hover:bg-emerald-700">Convert to Order</Button>
             <Link :href="route('sales.quotations.edit', quotation.id)"><Button variant="outline" size="sm">Edit</Button></Link>
           </div>
