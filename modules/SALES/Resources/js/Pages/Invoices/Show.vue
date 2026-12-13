@@ -13,11 +13,13 @@ import StaticTable from '@core/Components/StaticTable.vue';
 import { useConfirm } from '@core/Composables/useConfirm';
 import ActivityTimeline from '@core/Components/ActivityTimeline.vue';
 import AttachmentPanel from '@core/Components/AttachmentPanel.vue';
-const { confirm } = useConfirm();
+const { confirm, prompt } = useConfirm();
 defineProps<{ invoice:Invoice; activities?: any[]; attachments?: any[]; canManageAttachments?: boolean }>();
 const payAmount=ref(0), payMethod=ref('cash'), payDate=ref(new Date().toISOString().slice(0,10));
 async function post(id:number){ if(await confirm({ description: 'Post invoice? Stock will be deducted & journal created.', danger: false })) router.post(route('sales.invoices.post', id)); }
 async function pay(id:number){ router.post(route('sales.invoices.pay', id), {amount: payAmount.value, payment_date: payDate.value, method: payMethod.value}); }
+// SQA-087 — the void route existed with zero UI; the server requires a reason, so prompt for it.
+async function voidPay(p:any){ const reason = await prompt({ title: `Void ${p.payment_no}?`, description: 'The collection reverses: invoice balance, receivable and ledger are updated.', confirmLabel: 'Void payment', danger: true }); if (reason === null) return; router.post(route('sales.invoices.payments.void', p.id), { reason }, {preserveScroll:true}); }
 </script>
 <template>
   <AdminLayout :breadcrumbs="[{ title: 'Sales & POS' }, { title: 'Invoices', href: route('sales.invoices.index') }, { title: invoice.invoice_no }]">
@@ -59,7 +61,7 @@ async function pay(id:number){ router.post(route('sales.invoices.pay', id), {amo
       <div class="bg-card border rounded-xl p-4">
         <h3 class="font-semibold mb-2">Payments — {{ invoice.payments.length }}</h3>
         <div v-if="!invoice.payments.length" class="text-sm text-muted-foreground py-4 text-center">No payments yet.</div>
-        <div v-for="p in invoice.payments" :key="p.id" class="flex justify-between text-sm border-b py-1"><span>{{ p.payment_no }} · {{ p.method }} · {{ formatDate(p.payment_date) }}</span><span class="font-mono font-bold">{{ formatCurrency(Number(p.amount)) }}</span></div>
+        <div v-for="p in invoice.payments" :key="p.id" class="flex justify-between items-center text-sm border-b py-1"><span>{{ p.payment_no }} · {{ p.method }} · {{ formatDate(p.payment_date) }} · {{ p.status }}</span><span class="flex items-center gap-2"><span class="font-mono font-bold">{{ formatCurrency(Number(p.amount)) }}</span><Button v-if="p.status!=='void'" @click="voidPay(p)" size="sm" variant="destructive">Void</Button></span></div>
       </div>
       <div class="mt-4 grid gap-4 lg:grid-cols-2">
         <AttachmentPanel type="invoice" :record-id="invoice.id" :attachments="attachments" :can-manage="canManageAttachments" />
