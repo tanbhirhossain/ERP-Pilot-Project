@@ -115,7 +115,33 @@ class ProductRepository implements ProductRepositoryInterface
         if ($product->moves()->exists()) {
             throw new \DomainException('Cannot delete product with stock movement history. Set status to discontinued instead.');
         }
-        $product->delete();
+        // SQA-074 — variants/suppliers are wholly-owned children with globally-unique SKUs,
+        // but the FK cascadeOnDelete only fires on hard delete: a soft-deleted product left
+        // live orphans squatting their SKUs forever. Delete them with the product (there is
+        // no product restore path, so nothing restorable is lost). Variants still referenced
+        // anywhere (e.g. a draft transfer/adjustment/count) block the delete instead.
+        DB::transaction(function () use ($product): void {
+            $variantIds = $product->variants()->pluck('id');
+            if ($variantIds->isNotEmpty()) {
+                $refTables = [
+                    'inventory_stocks' => 'a stock record',
+                    'inventory_stock_moves' => 'a stock move',
+                    'inventory_transfer_items' => 'a transfer',
+                    'inventory_adjustment_items' => 'an adjustment',
+                    'inventory_count_items' => 'a stock count',
+                    'inventory_serials' => 'a serial record',
+                    'inventory_fifo_layers' => 'a FIFO layer',
+                ];
+                foreach ($refTables as $table => $label) {
+                    if (DB::table($table)->whereIn('variant_id', $variantIds)->exists()) {
+                        throw new \DomainException("Cannot delete product: one of its variants is used by {$label}. Remove it there first.");
+                    }
+                }
+                $product->variants()->delete();
+            }
+            $product->suppliers()->delete();
+            $product->delete();
+        });
     }
 
     private function baseQuery(): Builder
