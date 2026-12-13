@@ -91,4 +91,16 @@ class PurchaseReturnController extends Controller
             return back()->with('error', $e->getMessage());
         }
     }
+
+    // SQA-070 — void a posted return (stock back IN, AP journal voided, vendor balance restored).
+    public function void(PurchaseReturn $return): RedirectResponse
+    {
+        try {
+            $this->svc->void($return);
+
+            return back()->with('success', "Return {$return->return_no} voided — stock restored & AP debit reversed.");
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+    }
 }

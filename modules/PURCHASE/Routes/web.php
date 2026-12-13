@@ -67,6 +67,7 @@ Route::middleware(['web', 'auth'])->prefix('purchase')->name('purchase.')->group
     Route::put('returns/{return}', [PurchaseReturnController::class, 'update'])->middleware(PermissionMiddleware::class.':purchase.returns.manage')->name('returns.update');
     Route::delete('returns/{return}', [PurchaseReturnController::class, 'destroy'])->middleware(PermissionMiddleware::class.':purchase.returns.manage')->name('returns.destroy');
     Route::post('returns/{return}/post', [PurchaseReturnController::class, 'post'])->middleware(PermissionMiddleware::class.':purchase.returns.post')->name('returns.post');
+Route::post('returns/{return}/void', [PurchaseReturnController::class, 'void'])->middleware(PermissionMiddleware::class.':purchase.returns.post')->name('returns.void'); // SQA-070 — no returns.void grant exists; whoever could post can un-post
 
     // Landed Costs (Freight/Customs allocation)
     Route::get('landed-costs', [LandedCostController::class, 'index'])->middleware(PermissionMiddleware::class.':purchase.landed.view')->name('landed-costs.index');

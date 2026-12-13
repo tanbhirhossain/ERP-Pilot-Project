@@ -107,6 +107,73 @@ class PurchaseReturnService
         });
     }
 
+    /**
+     * SQA-070 — void a posted return: the exact inverse of post(). Stock comes back IN
+     * at the cost the post relieved (read off its own OUT moves, so interleaving
+     * receipts cannot skew the restoration), the AP debit-note journal is voided, the
+     * vendor balance is restored, and the return is cancelled.
+     */
+    public function void(PurchaseReturn $ret): PurchaseReturn
+    {
+        if (! $ret->isPosted()) {
+            throw new \DomainException('Only posted return can be voided.');
+        }
+
+        return DB::transaction(function () use ($ret): PurchaseReturn {
+            $ret->load(['items.product', 'vendor']);
+            // 1) Stock back IN (undo the post's OUT)
+            if (app()->bound(InventoryStockProviderInterface::class)) {
+                $relief = DB::table('inventory_stock_moves')
+                    ->where('reference_no', $ret->return_no)
+                    ->where('reference_type', 'purchase_return')
+                    ->where('direction', 'out')
+                    ->get()
+                    ->keyBy(fn ($m) => $m->product_id.'|'.($m->variant_id ?? 0).'|'.$m->warehouse_id);
+                $items = $ret->items->map(function ($it) use ($ret, $relief) {
+                    $key = $it->product_id.'|'.($it->variant_id ?? 0).'|'.$ret->warehouse_id;
+                    $qty = (float) $it->qty;
+                    // Fallback when the post left no move row (provider was unbound then):
+                    // the line's own net unit price. Never zero — a zero-cost IN would drag
+                    // the moving average down.
+                    $fallback = $qty > 0.0001
+                        ? ((float) $it->line_total - (float) $it->vat_amount) / $qty
+                        : 0;
+
+                    return [
+                        'product_id' => $it->product_id,
+                        'variant_id' => $it->variant_id,
+                        'warehouse_id' => $ret->warehouse_id,
+                        'qty' => $qty,
+                        'unit_cost' => (float) ($relief[$key]->unit_cost ?? $fallback),
+                    ];
+                })->toArray();
+                app(InventoryStockProviderInterface::class)->restock($items, $ret->return_no, 'purchase_return_void');
+            }
+            // 2) Void the AP debit-note journal (same wrap-and-explain as GRN void: a
+            // swallowed failure would leave the journal posted against a cancelled return
+            // inside a transaction that could no longer roll back).
+            if (! empty($ret->journal_id) && app()->bound(AccountsPostingProviderInterface::class)) {
+                try {
+                    app(AccountsPostingProviderInterface::class)
+                        ->voidJournal($ret->journal_id, "Void return {$ret->return_no}", true);
+                } catch (\Throwable $e) {
+                    throw new \DomainException(
+                        "Could not void the AP journal for {$ret->return_no}, so it was left as it was: {$e->getMessage()}",
+                        0,
+                        $e
+                    );
+                }
+            }
+            $ret->update(['status' => 'cancelled']);
+            // 3) The void puts the payable back on the vendor (inverse of post's SQA-059).
+            if ($ret->vendor) {
+                app(PartnerBalanceService::class)->adjustBalance($ret->vendor, (float) $ret->total_amount, "Return {$ret->return_no} voided (+{$ret->total_amount})");
+            }
+
+            return $ret->fresh(['items', 'journal']);
+        });
+    }
+
     public function approve(PurchaseReturn $ret): PurchaseReturn
     {
         if (! $ret->isDraft()) {
