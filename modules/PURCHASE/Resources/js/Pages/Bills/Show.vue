@@ -20,6 +20,9 @@ function tone(s:string){ if(s==='posted') return 'success'; if(s==='draft') retu
 function submitPay(){ pay.transform(data => ({ ...data, bank_id: data.method === 'cash' ? null : data.bank_id })).post(route('purchase.bills.pay', props.bill.id), { preserveScroll: true }); }
 async function postBill(){ if (await confirmDialog('Post this bill? The AP journal (GRNI/VAT) will be created.')) router.post(route('purchase.bills.post', props.bill.id)); }
 async function voidBill(){ if (await confirmDialog('Void this bill? The AP journal will be voided.')) router.post(route('purchase.bills.void', props.bill.id)); }
+// SQA-066 — a draft posted nothing, so deleting it only removes the draft + lines.
+// The repository re-checks draft-only; posted bills void instead.
+async function askDelete(){ if (await confirmDialog({ title: `Delete ${props.bill.bill_no}?`, description: 'The draft and its lines are removed. This cannot be undone.', confirmLabel: 'Delete', danger: true })) router.delete(route('purchase.bills.destroy', props.bill.id)); }
 // SQA-069 — a posted debit note settles the bill's AP subledger but paid_amount is cash truth, so the
 // page must show outstanding net of returns. Without this the clerk sees the pre-return balance and tries
 // to pay money the server (correctly) refuses.
@@ -50,6 +53,7 @@ async function voidPay(p: any){ const reason = await promptDialog({ title: `Void
             <Link :href="route('purchase.bills.edit', bill.id)"><Button variant="outline" size="sm">Edit</Button></Link>
             <a :href="route('core.documents.pdf', { type: 'bill', id: bill.id })" target="_blank"><Button variant="outline" size="sm">⬇ PDF</Button></a>
             <Button v-if="bill.status==='draft'" size="sm" @click="postBill">Post — AP</Button>
+            <Button v-if="bill.status==='draft'" size="sm" variant="ghost" class="text-destructive hover:text-destructive" title="Delete this draft bill" @click="askDelete">Delete</Button>
             <Button v-if="bill.status==='posted'" size="sm" variant="destructive" @click="voidBill">Void — Reverse AP</Button>
             <Link v-if="bill.status==='posted'" :href="route('purchase.returns.create', { bill_id: bill.id })"><Button size="sm" variant="outline">Return / Debit Note</Button></Link>
           </div>
