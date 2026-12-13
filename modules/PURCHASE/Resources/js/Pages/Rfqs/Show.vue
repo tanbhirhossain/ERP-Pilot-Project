@@ -202,6 +202,16 @@ function cellFor(line: any, quoteId: number) {
 }
 
 const draft = computed(() => rfq.value.status === 'draft');
+
+// SQA-051 — delete the draft round itself (cancel only marks it). Gated on no-quotes;
+// the service re-checks both guards.
+async function destroyRound() {
+    if (! (await confirmDialog({ title: `Delete ${rfq.value.rfq_no}?`, description: 'The draft round and its lines are removed. This cannot be undone.', confirmLabel: 'Delete', danger: true }))) {
+        return;
+    }
+
+    router.delete(route('purchase.rfqs.destroy', rfq.value.id));
+}
 </script>
 
 <template>
@@ -265,6 +275,9 @@ const draft = computed(() => rfq.value.status === 'draft');
                         </Button>
                         <Button v-if="['draft', 'sent'].includes(rfq.status)" size="sm" variant="ghost" class="text-muted-foreground" @click="act('cancel', 'Cancel this round?', 'It stays on file, marked cancelled.')">
                             <X class="size-4" /> Cancel
+                        </Button>
+                        <Button v-if="canManage && draft && quotes.length === 0" size="sm" variant="ghost" class="text-destructive hover:text-destructive" title="Delete this draft round" @click="destroyRound">
+                            <Trash2 class="size-4" /> Delete
                         </Button>
                     </div>
                 </div>

@@ -7,11 +7,12 @@
  */
 import { Head, Link, router } from '@inertiajs/vue3';
 import { ref } from 'vue';
-import { Handshake, Plus, Eye } from 'lucide-vue-next';
+import { Handshake, Plus, Eye, Trash2 } from 'lucide-vue-next';
 import AdminLayout from '@core/Layouts/AdminLayout.vue';
 import PageHeader from '@core/Components/PageHeader.vue';
 import DataTable, { type DataTableColumn } from '@core/Components/DataTable.vue';
 import StatusBadge from '@core/Components/StatusBadge.vue';
+import { confirmDialog } from '@core/Composables/useConfirm';
 
 defineProps<{ rfqs: any }>();
 
@@ -37,6 +38,14 @@ function tone(s: string) {
     if (s === 'cancelled') return 'danger';
 
     return 'warning';
+}
+
+// SQA-051 — draft rounds with no quotes can be deleted (service guards draft-only +
+// no-quotes; the controller flashes the refusal if the row raced out of draft).
+async function askDelete(row: any) {
+    if (await confirmDialog({ title: `Delete ${row.rfq_no}?`, description: 'The draft round and its lines are removed. This cannot be undone.', confirmLabel: 'Delete', danger: true })) {
+        router.delete(route('purchase.rfqs.destroy', row.id));
+    }
 }
 
 /** A round that is due and still unanswered deserves to look like it. */
@@ -94,10 +103,13 @@ function late(row: any) {
                     </div>
                 </template>
                 <template #cell-actions="{row}">
-                    <div class="flex justify-end">
+                    <div class="flex justify-end gap-1">
                         <Link :href="route('purchase.rfqs.show', row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent" title="Open round">
                             <Eye class="size-4" />
                         </Link>
+                        <button v-if="row.status === 'draft' && row.quotes === 0" @click="askDelete(row)" class="size-8 grid place-items-center rounded-md hover:bg-destructive/10 hover:text-destructive" title="Delete">
+                            <Trash2 class="size-4" />
+                        </button>
                     </div>
                 </template>
             </DataTable>
