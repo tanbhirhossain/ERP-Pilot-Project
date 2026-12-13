@@ -96,7 +96,14 @@ class SecurityHeaders
          * Set CORE_CSP_REPORT_ONLY=true to ship the policy in report-only mode
          * while you watch violations before enforcing.
          */
-        if ($csp = $this->resolveCsp($config, $nonce)) {
+        // SQA-005 — debug-mode error pages (Ignition/Symfony) are vendor markup whose
+        // inline scripts cannot carry our nonce, so an enforcing policy only breaks the
+        // page and spams the console. Skip CSP on error responses while debugging;
+        // production error views are script-free by convention (see errors/403) and keep
+        // the strict policy. All other headers still apply.
+        $debugErrorPage = $response->getStatusCode() >= 400 && app()->hasDebugModeEnabled();
+
+        if ($csp = ($debugErrorPage ? null : $this->resolveCsp($config, $nonce))) {
             $header = ($config['csp_report_only'] ?? false)
                 ? 'Content-Security-Policy-Report-Only'
                 : 'Content-Security-Policy';
