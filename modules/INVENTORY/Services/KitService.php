@@ -24,6 +24,14 @@ class KitService
 
     public function create(array $data): Kit
     {
+        // SQA-081 — same self-BOM guard as the form's `different:product_id` rule, so
+        // non-HTTP callers (imports, jobs) cannot create a product that consumes itself.
+        foreach ($data['items'] ?? [] as $it) {
+            if ((int) ($data['product_id'] ?? 0) > 0 && (int) ($it['component_product_id'] ?? 0) === (int) $data['product_id']) {
+                throw new \DomainException('A kit cannot list its finished product as a component.');
+            }
+        }
+
         return DB::transaction(function () use ($data): Kit {
             $data['kit_no'] = $this->nextNo();
             $data['status'] = 'draft';

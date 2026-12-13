@@ -39,7 +39,8 @@ class KitController extends Controller
             'qty_to_produce' => 'required|numeric|min:0.01',
             'notes' => 'nullable|string',
             'items' => 'required|array|min:1',
-            'items.*.component_product_id' => 'required|exists:inventory_products,id',
+            // SQA-081 — the finished product cannot be its own component (self-BOM).
+            'items.*.component_product_id' => 'required|exists:inventory_products,id|different:product_id',
             'items.*.required_qty' => 'required|numeric|min:0.001',
             'items.*.is_optional' => 'nullable|boolean',
         ]);
