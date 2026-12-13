@@ -27,6 +27,12 @@ async function voidReceipt() {
   if (!await confirmDialog({ title: `Void ${props.receipt.receipt_no}?`, description: 'This reverses the stock IN and voids the GRNI accrual journal. A billed GRN cannot be voided — void its bill first.' })) return;
   router.post(route('purchase.receipts.void', props.receipt.id), {});
 }
+async function askDelete() {
+  // SQA-058 — a draft never moved stock or the ledger, so deleting it only removes the
+  // draft + lines. The repository re-checks draft-only; posted GRNs void instead.
+  if (!await confirmDialog({ title: `Delete ${props.receipt.receipt_no}?`, description: 'The draft and its lines are removed. This cannot be undone.', confirmLabel: 'Delete', danger: true })) return;
+  router.delete(route('purchase.receipts.destroy', props.receipt.id));
+}
 </script>
 <template>
   <AdminLayout :breadcrumbs="[{ title: 'Purchase' }, { title: 'Goods Receipts (GRN)', href: route('purchase.receipts.index') }, { title: receipt.receipt_no }]">
@@ -48,6 +54,7 @@ async function voidReceipt() {
           </div>
           <div class="flex gap-2">
             <Link v-if="canManage && receipt.status === 'draft'" :href="route('purchase.receipts.edit', receipt.id)"><Button variant="outline" size="sm">Edit</Button></Link>
+            <Button v-if="canManage && receipt.status === 'draft'" size="sm" variant="ghost" class="text-destructive hover:text-destructive" title="Delete this draft GRN" @click="askDelete">Delete</Button>
             <Button v-if="receipt.status==='draft' && canPost" size="sm" :disabled="posting" @click="confirmReceipt">{{ posting ? 'Confirming…' : 'Confirm Receive — Stock IN' }}</Button>
             <Button v-if="receipt.status==='posted' && canVoid" size="sm" variant="destructive" @click="voidReceipt">Void — Reverse Stock</Button>
             <Link v-if="receipt.status==='posted'" :href="route('purchase.bills.create', { receipt_id: receipt.id })"><Button size="sm" variant="outline">Create Bill</Button></Link>
