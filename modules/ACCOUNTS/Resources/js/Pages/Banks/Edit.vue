@@ -19,7 +19,7 @@ useUnsavedGuard(() => form.isDirty);
 function submit(){ form.put(route('accounts.banks.update', props.bank.id)); }
 </script>
 <template>
-  <AdminLayout :breadcrumbs="[{ title: 'Accounts' }, { title: 'Banks', href: route('accounts.banks.index') }, { title: bank.code }, { title: 'Edit' }]"><Head :title="`Edit ${bank.code}`"/><PageHeader title="Edit {{ bank.code }}" description="Complete the form — required *" :icon="Package">
+  <AdminLayout :breadcrumbs="[{ title: 'Accounts' }, { title: 'Banks', href: route('accounts.banks.index') }, { title: bank.code }, { title: 'Edit' }]"><Head :title="`Edit ${bank.code}`"/><PageHeader :title="`Edit ${bank.code}`" description="Complete the form — required *" :icon="Package">
     <div class="max-w-4xl"><form @submit.prevent="submit" class="space-y-4">
         <p v-if="Object.keys(form.errors).length" class="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">{{ Object.values(form.errors)[0] }}</p>
         <FormSection title="Details" :cols="2">
@@ -68,7 +68,7 @@ function submit(){ form.put(route('accounts.banks.update', props.bank.id)); }
     <template #default="{ id, invalid }">
         <textarea :id="id" :aria-invalid="invalid" v-model="form.notes" class="w-full rounded-md border px-3 py-2" rows="3"/>
     </template>
-</FormField><div class="flex gap-4"><FormCheckbox v-model="form.is_default" label="Default" /><FormCheckbox v-model="form.is_active" label="Active" /></div><FormActions submit-label="Update" :processing="form.processing" :dirty="form.isDirty" cancel-href="route('accounts.banks.index')" />
+</FormField><div class="flex gap-4"><FormCheckbox v-model="form.is_default" label="Default" /><FormCheckbox v-model="form.is_active" label="Active" /></div><FormActions submit-label="Update" :processing="form.processing" :dirty="form.isDirty" :cancel-href="route('accounts.banks.index')" />
         </FormSection>
 </form></div>    </PageHeader>
   </AdminLayout>
