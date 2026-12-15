@@ -31,6 +31,13 @@ class WithholdingService
     public function applyToBill(VendorBill $bill, WithholdingRule $rule): ?Withholding
     {
         abort_unless($bill->isPosted(), 422, 'Withholding applies only to posted bills.');
+        abort_unless($rule->is_active, 422, 'This withholding rule is inactive.');
+
+        // The withholding is recorded in the bill's period. Apply the same date to the
+        // effective-from boundary (inclusive), rather than today's date on a backdated bill.
+        $billDate = $bill->bill_date?->toDateString() ?? now()->toDateString();
+        abort_if($rule->effective_from && $billDate < $rule->effective_from->toDateString(), 422,
+            'This withholding rule is not yet effective for the bill date.');
 
         $baseCents = $this->cents($bill->subtotal);
         if ($baseCents < $this->cents($rule->threshold)) {
@@ -53,7 +60,7 @@ class WithholdingService
             'rule_id' => $rule->id,
             'partner_id' => $bill->vendor_id,
             'bill_id' => $bill->id,
-            'period' => $bill->bill_date?->toDateString() ?? now()->toDateString(),
+            'period' => $billDate,
             'base_amount' => $this->money($baseCents),
             'rate' => $rule->rate,
             'amount' => $this->money($amountCents),
