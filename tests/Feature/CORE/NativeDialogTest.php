@@ -43,7 +43,8 @@ const ND_ROOTS = ['modules', 'resources/js'];
  */
 // 45 since the attendance-regularization page, whose reviewer remarks were collected with a native
 // `prompt()` — the ratchet only falls.
-const ND_BASELINE_CALLS = 44;
+// Recounted after excluding useConfirm methods and test-only files; seven native calls remain.
+const ND_BASELINE_CALLS = 7;
 
 /** Files that have been migrated and must never grow a native dialog again. */
 const ND_MIGRATED = [
@@ -121,7 +122,7 @@ function ndFiles(): array
 
             $path = Paths::relativePath($file->getPathname());
 
-            if (str_contains($path, '/components/ui/') || str_contains($path, '/node_modules/')) {
+            if (str_contains($path, '/components/ui/') || str_contains($path, '/node_modules/') || preg_match('/\.(?:test|spec)\.[jt]s$/', $path)) {
                 continue;
             }
 
@@ -134,6 +135,30 @@ function ndFiles(): array
     return $files;
 }
 
+/** @return list<string> Unaliased, directly destructured composable methods only. */
+function ndComposableNames(string $source): array
+{
+    if (! preg_match_all('/(?:const|let)\s*\{([^}]*)\}\s*=\s*useConfirm\s*\(\s*\)/s', $source, $matches)) {
+        return [];
+    }
+    $names = [];
+    foreach ($matches[1] as $destructured) {
+        foreach (explode(',', $destructured) as $name) {
+            $name = trim($name);
+            if (in_array($name, ['confirm', 'prompt'], true)) {
+                $names[] = $name;
+            }
+        }
+    }
+
+    return array_values(array_unique($names));
+}
+
+function ndIsComposableCall(string $call, string $name, array $names): bool
+{
+    return ! str_starts_with(ltrim($call), 'window') && in_array($name, $names, true);
+}
+
 /**
  * Every native dialog call in the tree, as `path:line:function`.
  *
@@ -144,7 +169,9 @@ function ndCalls(): array
     $calls = [];
 
     foreach (ndFiles() as $path) {
-        $lines = explode("\n", ndCodeOnly((string) file_get_contents(base_path($path))));
+        $source = ndCodeOnly((string) file_get_contents(base_path($path)));
+        $composableNames = ndComposableNames($source);
+        $lines = explode("\n", $source);
 
         foreach ($lines as $index => $line) {
             if (! preg_match_all(ND_PATTERN, $line, $matches, PREG_OFFSET_CAPTURE)) {
@@ -164,6 +191,12 @@ function ndCalls(): array
 
             foreach ($matches[0] as $position => $match) {
                 $offset = $match[1];
+                $name = $matches[1][$position][0];
+                // Only unqualified names directly destructured from useConfirm are safe.
+                // window.confirm/prompt still mean the browser API, even in the same file.
+                if (ndIsComposableCall($match[0], $name, $composableNames)) {
+                    continue;
+                }
 
                 foreach ($declared as [$start, $end]) {
                     if ($offset >= $start && $offset < $end) {
@@ -292,4 +325,16 @@ test('the confirm composable and its host exist and are mounted once', function 
     $layout = (string) file_get_contents(base_path('modules/CORE/Resources/js/Layouts/AdminLayout.vue'));
 
     $this->assertStringContainsString('ConfirmDialogHost', $layout, 'the host is not mounted in AdminLayout, so confirmDialog() would hang forever');
+});
+
+test('composable destructuring is distinguished from native dialogs', function () {
+    expect(ndComposableNames('const { confirm, prompt } = useConfirm();'))->toBe(['confirm', 'prompt'])
+        ->and(ndComposableNames('const { confirm: approve } = useConfirm();'))->toBe([])
+        ->and(ndComposableNames('const { confirm } = somethingElse();'))->toBe([]);
+    $source = 'const { confirm } = useConfirm(); confirm({ title: "Ok" }); window.confirm("Really?");';
+    preg_match_all(ND_PATTERN, $source, $matches);
+    expect($matches[0])->toBe(['confirm(', 'window.confirm('])
+        ->and(ndIsComposableCall('confirm(', 'confirm', ['confirm']))->toBeTrue()
+        ->and(ndIsComposableCall('window.confirm(', 'confirm', ['confirm']))->toBeFalse()
+        ->and(ndIsComposableCall('alert(', 'alert', ['confirm']))->toBeFalse();
 });
