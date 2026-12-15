@@ -2,6 +2,8 @@
 import { Head, Link, router } from '@inertiajs/vue3';
 import { Pencil, Plus, Trash2 } from 'lucide-vue-next';
 import { ref } from 'vue';
+import { useAcl } from '@core/Composables/useAcl';
+const { can } = useAcl();
 
 import AdminLayout from '@core/Layouts/AdminLayout.vue';
 import PageHeader from '@core/Components/PageHeader.vue';
@@ -26,7 +28,7 @@ function confirmDelete(){ if(!pending.value) return; processing.value=true; rout
 <template>
   <AdminLayout :breadcrumbs="[{title:'HRM'},{title:'Departments'}]">
     <Head title="Departments"/>
-    <PageHeader title="Departments" description="Organize structure by departments & sub-departments." :icon="Pencil" :actions="[{ label:'New Department', route:'hrm.departments.create', icon: Plus }]">
+    <PageHeader title="Departments" description="Organize structure by departments & sub-departments." :icon="Pencil" :actions="can('hrm.departments.manage') ? [{ label:'New Department', route:'hrm.departments.create', icon: Plus }] : []">
     <DataTable route-name="hrm.departments.index" title="Departments" :columns="columns" :rows="departments.data" :meta="departments.meta" search-placeholder="Search department...">
       <template #cell-name="{row}"><span class="font-semibold">{{ row.name }}</span></template>
       <template #cell-code="{row}"><span class="text-sm text-muted-foreground">{{ row.code || '—' }}</span></template>
@@ -34,7 +36,7 @@ function confirmDelete(){ if(!pending.value) return; processing.value=true; rout
       <template #cell-is_active="{row}"><span class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium" :class="row.is_active?'bg-emerald-500/10 text-emerald-600':'bg-zinc-500/10 text-zinc-600'">{{ row.is_active?'Active':'Inactive' }}</span></template>
       <template #cell-created_at="{row}"><span class="text-sm text-muted-foreground">{{ formatDate(row.created_at) }}</span></template>
       <template #cell-actions="{row}">
-        <div class="flex justify-end gap-1">
+        <div v-if="can('hrm.departments.manage')" class="flex justify-end gap-1">
           <Link :href="route('hrm.departments.edit',row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent" title="Edit"><Pencil class="size-4"/></Link>
           <button @click="askDelete(row)" class="size-8 grid place-items-center rounded-md hover:bg-destructive/10 hover:text-destructive" title="Delete"><Trash2 class="size-4"/></button>
         </div>
