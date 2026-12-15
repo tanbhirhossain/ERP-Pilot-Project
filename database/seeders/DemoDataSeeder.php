@@ -117,6 +117,8 @@ class DemoDataSeeder extends Seeder
     /** @var array<int, string> */
     private array $excludedEmployeeIds = [];
 
+    private User $adjustmentApprover;
+
     private Warehouse $warehouse;
 
     private Warehouse $secondWarehouse;
@@ -139,34 +141,43 @@ class DemoDataSeeder extends Seeder
         }
 
         $this->context();
+        $previousUser = Auth::user();
+        $wasUnguarded = Model::isUnguarded();
 
-        DB::transaction(function (): void {
-            // `SeedCommand` wraps every seeder in `Model::unguarded()` (SeedCommand.php:70),
-            // which quietly changes how the application behaves: a key the model's `$fillable`
-            // excludes is *discarded* over HTTP but *inserted* under a seeder. A service that
-            // writes a column its table does not have therefore crashes only when seeded —
-            // `PosService::sell()` passes per-line discount_amount/vat_rate/vat_amount, none of
-            // which exist on `pos_sale_items`. The demo has to reproduce what the running
-            // application does, so guarding is restored for its whole duration.
-            Model::reguard();
+        try {
+            DB::transaction(function (): void {
+                // `SeedCommand` wraps every seeder in `Model::unguarded()` (SeedCommand.php:70),
+                // which quietly changes how the application behaves: a key the model's `$fillable`
+                // excludes is *discarded* over HTTP but *inserted* under a seeder. A service that
+                // writes a column its table does not have therefore crashes only when seeded —
+                // `PosService::sell()` passes per-line discount_amount/vat_rate/vat_amount, none of
+                // which exist on `pos_sale_items`. The demo has to reproduce what the running
+                // application does, so guarding is restored for its whole duration.
+                Model::reguard();
 
-            // Services stamp created_by from auth()->id(), so the demo needs an actor.
-            Auth::login($this->actor);
+                // Services stamp created_by from auth()->id(), so the demo needs an actor.
+                Auth::login($this->actor);
 
-            $this->referenceData();
-            $this->roster();
-            $this->attendance();
-            $this->leave();
-            $this->purchaseChain();
-            $this->inventoryDocuments();
-            $this->salesChain();
-            $this->posSales();
-            $this->accountsEntries();
-            $this->payrollRun();
+                $this->referenceData();
+                $this->roster();
+                $this->attendance();
+                $this->leave();
+                $this->purchaseChain();
+                $this->inventoryDocuments();
+                $this->salesChain();
+                $this->posSales();
+                $this->accountsEntries();
+                $this->payrollRun();
 
-            Auth::logout();
-            Model::unguard();
-        });
+            });
+        } finally {
+            if ($previousUser !== null) {
+                Auth::login($previousUser);
+            } else {
+                Auth::logout();
+            }
+            $wasUnguarded ? Model::unguard() : Model::reguard();
+        }
 
         // `dispatch()` queued ProcessSalarySheetJob with afterCommit(), and the seeder already
         // ran that work inline. Drop the queued copy so a later worker cannot reprocess a
@@ -189,6 +200,17 @@ class DemoDataSeeder extends Seeder
     private function context(): void
     {
         $this->actor = User::query()->orderBy('id')->firstOrFail();
+
+        // A real second authorized user must approve the seeded stock adjustment. Never
+        // manufacture a privileged login or bypass the application's segregation of duties.
+        $this->adjustmentApprover = User::query()
+            ->whereKeyNot($this->actor->getKey())
+            ->where(fn ($q) => $q->whereHas('roles')->orWhereHas('permissions'))
+            ->with(['roles', 'permissions'])
+            ->orderBy('id')
+            ->get()
+            ->first(fn (User $user) => $user->can('inventory.adjustments.approve'))
+            ?? throw new \RuntimeException('Demo data requires a second user with inventory.adjustments.approve permission.');
 
         // The department with the most active staff, so attendance and payroll have a cohort.
         $departmentId = Employee::query()
@@ -671,8 +693,13 @@ class DemoDataSeeder extends Seeder
             ],
         ]);
         $adjustment->refresh();
-        $adjustments->approve($adjustment);
-        $adjustments->post($adjustment->refresh());
+        Auth::login($this->adjustmentApprover);
+        try {
+            $adjustments->approve($adjustment);
+            $adjustments->post($adjustment->refresh());
+        } finally {
+            Auth::login($this->actor);
+        }
 
         /** @var Kit $kit */
         $kit = app(KitService::class)->create([

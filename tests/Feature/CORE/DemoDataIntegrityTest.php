@@ -34,6 +34,7 @@ use Database\Seeders\DemoDataSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Modules\CORE\Models\User;
 
 uses(RefreshDatabase::class);
 
@@ -184,6 +185,9 @@ function ddSeedBase(): void
 /** The demo dataset, seeded on top of the base. */
 function ddDemo(): void
 {
+    // The production seeder requires a second authorized actor for stock approvals.
+    $checker = User::factory()->create();
+    $checker->givePermissionTo('inventory.adjustments.approve');
     ddRunSeeder(DemoDataSeeder::class);
 }
 
@@ -212,8 +216,39 @@ beforeEach(function () {
     ddSeedBase();
 });
 
+test('demo data requires a separate authorized adjustment approver', function () {
+    $actor = User::query()->orderBy('id')->firstOrFail();
+    // Simulate a base installation with no second approval-capable actor.
+    foreach (User::query()->whereKeyNot($actor->id)->get() as $other) {
+        $other->syncRoles([]);
+        $other->syncPermissions([]);
+    }
+    $this->actingAs($actor);
+    $before = DB::table('inventory_adjustments')->count();
+    try {
+        app(DemoDataSeeder::class)->run();
+        $this->fail('Expected a missing approver exception.');
+    } catch (RuntimeException $e) {
+        expect($e->getMessage())->toContain('second user');
+    }
+    expect(DB::table('inventory_adjustments')->count())->toBe($before)
+        ->and(auth()->id())->toBe($actor->id);
+});
+
 test('the demo dataset fills the tables that were empty', function () {
+    $originalUser = User::query()->orderBy('id')->firstOrFail();
+    $this->actingAs($originalUser);
     ddDemo();
+    expect(auth()->id())->toBe($originalUser->id);
+
+    $adjustment = DB::table('inventory_adjustments')
+        ->where('notes', 'like', 'Demo dataset (erp:demo-data)%')->first();
+    expect($adjustment)->not->toBeNull()
+        ->and($adjustment->created_by)->not->toBeNull()
+        ->and($adjustment->approved_by)->not->toBeNull()
+        ->and($adjustment->approved_by)->not->toBe($adjustment->created_by);
+    expect(User::findOrFail($adjustment->approved_by)
+        ->can('inventory.adjustments.approve'))->toBeTrue();
 
     $counts = ddCounts();
     $short = [];
