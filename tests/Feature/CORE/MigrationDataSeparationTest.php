@@ -32,7 +32,10 @@ use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Modules\ACCOUNTS\Database\Seeders\AccountsDemoSeeder;
+use Modules\CORE\Models\Role;
+use Modules\HRM\Database\Seeders\HRMPermissionSeeder;
 use Modules\HRM\Database\Seeders\RosterFallbackShiftSeeder;
+use Modules\PAYROLL\Database\Seeders\PAYROLLPermissionSeeder;
 use Modules\PURCHASE\Services\GoodsReceiptService;
 use Modules\PURCHASE\Services\PurchaseOrderService;
 
@@ -87,6 +90,11 @@ const MDS_UP_ALLOWLIST = [
     // copy), DROP/RENAME and index rebuilds — DDL the scanner cannot distinguish from DML, in
     // the same class as the CREATE TRIGGER entry above. No row is created or changed.
     '2026_11_23_000007_product_type_asset.php' => 'rebuilds the products table to extend the type check; the INSERT ... SELECT only preserves existing rows',
+    // Existing deployments do not rerun permission seeders during migration. These two
+    // idempotent access-control repairs add only missing grants to existing roles; fresh
+    // installations get the same policy from the HRM and PAYROLL permission seeders.
+    '2026_12_05_000001_grant_hr_admin_operations.php' => 'repairs HR Admin operational grants on already provisioned installations',
+    '2026_12_05_000002_grant_manager_loan_approve.php' => 'repairs the Manager loan-review grant on already provisioned installations',
 ];
 
 /**
@@ -548,4 +556,28 @@ test('the extraction preserved what the migration used to write about 2115', fun
 
     $this->assertSame((int) $parent->id, (int) $account->parent_id, '2115 is not parented under Liabilities');
     $this->assertSame((int) $parent->level + 1, (int) $account->level, '2115 is not one level below Liabilities');
+});
+
+test('permission repair migrations restore missing grants idempotently for existing roles', function () {
+    $hr = Role::firstOrCreate(['name' => 'HR Admin', 'guard_name' => 'web']);
+    $manager = Role::firstOrCreate(['name' => 'Manager', 'guard_name' => 'web']);
+    app(HRMPermissionSeeder::class)->run();
+    app(PAYROLLPermissionSeeder::class)->run();
+    expect($hr->fresh()->hasPermissionTo('hrm.employees.view'))->toBeTrue()
+        ->and($hr->fresh()->hasPermissionTo('hrm.leaves.manage'))->toBeTrue()
+        ->and($manager->fresh()->hasPermissionTo('payroll.loans.approve'))->toBeTrue();
+
+    $hr->revokePermissionTo(['hrm.employees.view', 'hrm.leaves.manage']);
+    $manager->revokePermissionTo('payroll.loans.approve');
+    $hrMigration = require base_path('modules/HRM/Database/Migrations/2026_12_05_000001_grant_hr_admin_operations.php');
+    $managerMigration = require base_path('modules/PAYROLL/Database/Migrations/2026_12_05_000002_grant_manager_loan_approve.php');
+    $hrMigration->up();
+    $managerMigration->up();
+    $count = DB::table('role_has_permissions')->count();
+    $hrMigration->up();
+    $managerMigration->up();
+    expect(DB::table('role_has_permissions')->count())->toBe($count)
+        ->and($hr->fresh()->hasPermissionTo('hrm.employees.view'))->toBeTrue()
+        ->and($hr->fresh()->hasPermissionTo('hrm.leaves.manage'))->toBeTrue()
+        ->and($manager->fresh()->hasPermissionTo('payroll.loans.approve'))->toBeTrue();
 });
