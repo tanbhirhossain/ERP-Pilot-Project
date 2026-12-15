@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { Receipt, Printer, Download, ArrowUpRight, ArrowDownRight, Scale } from 'lucide-vue-next';
 import { Button } from '@/components/ui/button';
@@ -15,7 +15,13 @@ const { t } = useLocale();
 
 const props = defineProps<{ month: string; return: VatReturn }>();
 const month = ref(props.month);
-function apply() { router.get(route('accounts.reports.vat-return'), { month: month.value }, { preserveState: true }); }
+watch(() => props.month, value => { month.value = value; });
+function apply(event: Event) {
+  const selected = (event.target as HTMLInputElement).value;
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(selected)) return;
+  month.value = selected;
+  router.get(route('accounts.reports.vat-return'), { month: selected }, { preserveState: true });
+}
 
 const ret = computed(() => props.return);
 const isPayable = computed(() => ret.value.net_payable > 0);
@@ -36,8 +42,8 @@ const isPayable = computed(() => ret.value.net_payable > 0);
     >
       <template #actions>
         <div class="flex items-end gap-2">
-          <Input v-model="month" type="month" class="h-9 w-44" @change="apply" />
-          <Link :href="route('accounts.reports.vat-return.pdf', { month })"><Button variant="outline" size="sm" class="rounded-full"><Download class="size-4" /> PDF</Button></Link>
+          <Input v-model="month" type="month" aria-label="VAT return month" class="h-9 w-44" @change="apply" />
+          <Link :href="route('accounts.reports.vat-return.pdf', { month: props.month })"><Button variant="outline" size="sm" class="rounded-full"><Download class="size-4" /> PDF</Button></Link>
           <Button variant="outline" size="sm" class="rounded-full" @click="printDocument()"><Printer class="size-4" /> {{ t('common.print') }}</Button>
         </div>
       </template>
