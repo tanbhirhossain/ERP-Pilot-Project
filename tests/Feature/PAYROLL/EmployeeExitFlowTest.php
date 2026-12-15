@@ -194,9 +194,13 @@ test('one employee is confirmed, promoted, resigns, clears, settles and is paid 
     $this->post(route('hrm.movements.submit', $movement->id))->assertRedirect();
     expect(DB::table('hrm_employee_movements')->where('id', $movement->id)->value('status'))->toBe('Pending');
 
-    // A draft cannot be approved, and Pending is the only state approval accepts.
+    // The maker cannot approve their own movement; a separate authorized checker must.
     $this->post(route('hrm.movements.approve', $movement->id))->assertRedirect();
+    expect(DB::table('hrm_employee_movements')->where('id', $movement->id)->value('status'))->toBe('Pending');
+    $checker = exitActor('exit.checker@example.test');
+    $this->actingAs($checker)->post(route('hrm.movements.approve', $movement->id))->assertRedirect();
     expect(DB::table('hrm_employee_movements')->where('id', $movement->id)->value('status'))->toBe('Approved');
+    $this->actingAs($actor);
 
     $employee = Employee::query()->find($hire->id);
     expect((int) $employee->department_id)->toBe($newDepartment->id);
@@ -260,10 +264,14 @@ test('one employee is confirmed, promoted, resigns, clears, settles and is paid 
     // Nothing exists to clear until the resignation is actually approved.
     expect(ClearanceTask::query()->where('employee_id', 'EXIT-001')->count())->toBe(0);
 
+    // A different authorized user must decide the requester's resignation.
+    $this->actingAs($checker);
     $this->post(route('hrm.resignations.decision', $resignation->id), [
         'decision' => 'Approved',
         'decision_note' => 'Approved; last working day 15 December.',
     ])->assertSessionHasNoErrors();
+
+    $this->actingAs($actor);
 
     expect(DB::table('employee_resignations')->where('id', $resignation->id)->value('status'))->toBe('Approved');
 

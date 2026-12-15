@@ -47,6 +47,7 @@ test('can create employee with auto-generated ID', function () {
             ],
             'salary' => [
                 'basic_salary' => 30000,
+                'other_allowance' => 15000,
                 'gross_salary' => 45000,
             ],
         ])
