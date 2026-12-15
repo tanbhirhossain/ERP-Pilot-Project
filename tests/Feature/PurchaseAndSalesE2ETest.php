@@ -7,6 +7,7 @@ use Modules\ACCOUNTS\Models\AccountLedger;
 use Modules\ACCOUNTS\Models\Bank;
 use Modules\ACCOUNTS\Models\FiscalYear;
 use Modules\ACCOUNTS\Models\Journal;
+use Modules\INVENTORY\Models\FifoLayer;
 use Modules\INVENTORY\Models\Product;
 use Modules\INVENTORY\Models\Stock;
 use Modules\INVENTORY\Models\Warehouse;
@@ -74,7 +75,7 @@ test('Vendor Bill posts AP ledger and payment clears AP', function () {
     expect(AccountLedger::sum('debit'))->toBe(AccountLedger::sum('credit')); // balanced
 });
 
-test('Sales deducts stock and posts COGS after purchase avg', function () {
+test('Sales deducts stock and posts FIFO COGS after purchase', function () {
     // First create stock via purchase
     $w = Warehouse::first();
     $vendor = Partner::where('type', 'vendor')->first() ?? Partner::first();
@@ -88,19 +89,34 @@ test('Sales deducts stock and posts COGS after purchase avg', function () {
     $grnSvc->post($grn);
 
     $before = (float) Stock::where('product_id', $p->id)->value('qty_on_hand');
-    $avg = (float) Stock::where('product_id', $p->id)->value('avg_cost');
+    expect($p->valuation_method)->toBe('fifo');
+    $remaining = 2.0;
+    $expectedCost = 0.0;
+    $layers = FifoLayer::query()
+        ->where('product_id', $p->id)->where('warehouse_id', $w->id)
+        ->whereNull('variant_id')->where('qty_remaining', '>', 0)
+        ->orderBy('received_at')->orderBy('id')->get();
+    foreach ($layers as $layer) {
+        $take = min($remaining, (float) $layer->qty_remaining);
+        $expectedCost += $take * (float) $layer->unit_cost;
+        $remaining -= $take;
+        if ($remaining <= 0) {
+            break;
+        }
+    }
+    expect($remaining)->toBe(0.0);
 
     $invSvc = app(InvoiceService::class);
     $inv = $invSvc->create(['customer_id' => $cust->id, 'warehouse_id' => $w->id, 'invoice_date' => now()->toDateString(), 'due_date' => now()->addDays(30)->toDateString(), 'currency' => 'BDT', 'items' => [['product_id' => $p->id, 'qty' => 2, 'unit_price' => 150, 'vat_rate' => 0]]]);
     $inv = $invSvc->post($inv);
     expect($inv->status)->toBe('posted');
     expect((float) Stock::where('product_id', $p->id)->value('qty_on_hand'))->toBe($before - 2);
-    // COGS should be avg * qty
+    // FIFO COGS must equal the pre-sale oldest layers, not the average-cost cache.
     $j = Journal::find($inv->journal_id);
     $cogsLine = $j->lines->firstWhere('account_id', Account::where('code', '5001')->value('id'));
     expect($cogsLine)->not->toBeNull();
     expect((float) $cogsLine->debit)->toBeGreaterThan(0);
-    expect(abs((float) $cogsLine->debit - $avg * 2))->toBeLessThan(1); // avg ~ weighted
+    expect((float) $cogsLine->debit)->toEqualWithDelta(round($expectedCost, 2), 0.01);
 });
 
 test('Fiscal year blocks posting outside open period', function () {
