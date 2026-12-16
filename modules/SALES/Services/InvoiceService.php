@@ -301,7 +301,25 @@ class InvoiceService
         });
     }
 
-    public function recordPayment(Invoice $invoice, array $data): Payment
+        /**
+     * Did the subledger settle this invoice - cash plus any credit notes?
+     *
+     * Returns null when the invoice has no receivable row (nothing to compare against), so the
+     * caller falls back to the paid_amount arithmetic unchanged.
+     */
+    private function settledAgainstSubledger(Invoice $invoice): ?bool
+    {
+        if (! $invoice->journal_id) {
+            return null;
+        }
+        $receivable = DB::table('acc_receivables')->where('journal_id', $invoice->journal_id)->first();
+        if (! $receivable) {
+            return null;
+        }
+
+        return round((float) $receivable->amount - (float) $receivable->received_amount, 2) <= 0.005;
+    }
+public function recordPayment(Invoice $invoice, array $data): Payment
     {
         return DB::transaction(function () use ($invoice, $data): Payment {
             // Check the latest balance under a row lock, not a stale form/model. This also
@@ -371,9 +389,15 @@ class InvoiceService
 
             $invoice->increment('paid_amount', (float) $data['amount']);
             $fresh = $invoice->fresh();
+            // The subledger is the final word on what is still owed: a credit note settles part of
+            // the invoice without ever touching paid_amount (cash truth). Deciding "paid" from
+            // paid_amount alone left an invoice credited down to zero stuck on Partially paid with
+            // a phantom balance, and the over-payment guard below then refused the payment that
+            // would have cleared it - it could never reach paid at all.
+            $settled = $this->settledAgainstSubledger($fresh);
             $paidCents = (int) round((float) $fresh->paid_amount * 100);
             $totalCents = (int) round((float) $fresh->total_amount * 100);
-            $newStatus = $paidCents >= $totalCents ? 'paid' : 'partially_paid';
+            $newStatus = ($settled ?? ($paidCents >= $totalCents)) ? 'paid' : 'partially_paid';
             $fresh->update(['payment_status' => $newStatus === 'paid' ? 'paid' : 'partial', 'status' => $newStatus]);
 
             return $payment->fresh();
@@ -416,9 +440,14 @@ class InvoiceService
             $fresh = $invoice->fresh();
             $paidCents = (int) round((float) $fresh->paid_amount * 100);
             $totalCents = (int) round((float) $fresh->total_amount * 100);
-            if ($paidCents >= $totalCents) {
+            $settled = $this->settledAgainstSubledger($fresh);
+            if ($settled === true || ($settled === null && $paidCents >= $totalCents)) {
                 $fresh->update(['payment_status' => 'paid', 'status' => 'paid']);
             } elseif ($paidCents > 0) {
+                $fresh->update(['payment_status' => 'partial', 'status' => 'partially_paid']);
+            } elseif ($settled === false) {
+                // Credited but nothing collected: still has a balance, so not back to plain posted
+                // is fine either way - the payment_status column is what the badge reads.
                 $fresh->update(['payment_status' => 'partial', 'status' => 'partially_paid']);
             } else {
                 $fresh->update(['payment_status' => 'unpaid', 'status' => 'posted']);
