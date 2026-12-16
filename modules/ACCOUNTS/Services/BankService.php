@@ -8,6 +8,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\ACCOUNTS\Interfaces\BankRepositoryInterface;
+use Modules\ACCOUNTS\Models\Account;
 use Modules\ACCOUNTS\Models\Bank;
 use Modules\CORE\Support\DataTableQuery;
 
@@ -46,6 +47,17 @@ class BankService
         $data['current_balance'] = 0;
 
         return DB::transaction(function () use ($data): Bank {
+            if (! empty($data['account_id'])) {
+                // Journal posting locks this same account before it assigns bank transactions.
+                // Serialize bank creation with both postings and other bank creations so a GL
+                // movement can never be attributed to an arbitrary bank sharing this account.
+                Account::query()->lockForUpdate()->findOrFail($data['account_id']);
+                if (Bank::query()->where('account_id', $data['account_id'])->exists()) {
+                    throw ValidationException::withMessages([
+                        'account_id' => 'This ledger account is already linked to a bank. Choose a separate account.',
+                    ]);
+                }
+            }
             $bank = $this->repo->create($data);
 
             // SQA-101 — the opening must reach the linked GL account, not just the bank row:

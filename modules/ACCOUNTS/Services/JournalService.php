@@ -124,6 +124,16 @@ class JournalService
         $this->assertFiscalOpen($journal->journal_date->format('Y-m-d'));
 
         return DB::transaction(function () use ($journal): Journal {
+            // The caller may hold a stale draft while another request has already posted it.
+            // Lock and re-read inside the transaction before any ledger or subledger write.
+            $journal = Journal::query()->lockForUpdate()->findOrFail($journal->id);
+            if (! $journal->isDraft()) {
+                throw new \DomainException('Only draft journals can be posted.');
+            }
+            if (! $journal->isBalanced()) {
+                throw new \DomainException('Journal not balanced.');
+            }
+            $this->assertFiscalOpen($journal->journal_date->format('Y-m-d'));
             $journal->load('lines');
 
             // isBalanced() above only compared the stored header. The ledger rows below are written
@@ -134,7 +144,7 @@ class JournalService
 
             // lock accounts for balance consistency
             $accountIds = $journal->lines->pluck('account_id')->unique()->values();
-            Account::whereIn('id', $accountIds)->lockForUpdate()->get();
+            Account::whereIn('id', $accountIds)->orderBy('id')->lockForUpdate()->get();
 
             // create ledger entries + compute running balance (simple: current balance + delta)
             foreach ($journal->lines as $line) {
@@ -216,6 +226,17 @@ class JournalService
         $this->assertFiscalOpen(now()->toDateString());
 
         return DB::transaction(function () use ($journal, $reason): Journal {
+            // Re-check the authoritative row while locked: a stale model must never create
+            // a second reversal. The account locks serialize balance-after calculation with
+            // posting and other reversals, and with bank/account-link creation.
+            $journal = Journal::query()->lockForUpdate()->findOrFail($journal->id);
+            if (! $journal->isPosted()) {
+                throw new \DomainException('Only posted journals can be voided.');
+            }
+            $journal->load('lines');
+            $accountIds = $journal->lines->pluck('account_id')->unique()->values();
+            Account::whereIn('id', $accountIds)->orderBy('id')->lockForUpdate()->get();
+
             // reverse ledger with mirror entry via new void journal
             $voidJournal = $this->repo->create([
                 'journal_date' => now()->toDateString(), 'type' => $journal->type, 'reference_no' => $journal->journal_no,
@@ -408,8 +429,12 @@ class JournalService
     private function syncBankTransactions(Journal $journal): void
     {
         $journal->loadMissing('lines');
-        $bankByAccount = Bank::whereIn('account_id', $journal->lines->pluck('account_id')->unique()->all())
-            ->pluck('id', 'account_id');
+        $banksByAccount = Bank::whereIn('account_id', $journal->lines->pluck('account_id')->unique()->all())
+            ->get(['id', 'account_id'])->groupBy('account_id');
+        if ($banksByAccount->contains(fn ($banks) => $banks->count() > 1)) {
+            throw new \DomainException('A ledger account is linked to multiple banks. Resolve the duplicate bank links before posting.');
+        }
+        $bankByAccount = $banksByAccount->map(fn ($banks) => $banks->first()->id);
 
         foreach ($journal->lines as $line) {
             $bankId = $bankByAccount[$line->account_id] ?? null;
