@@ -3,8 +3,10 @@
 namespace Modules\ACCOUNTS\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 use Modules\ACCOUNTS\Models\Journal;
@@ -99,6 +101,12 @@ class JournalController extends Controller
             return back()->with('success', "Journal {$journal->journal_no} posted.");
         } catch (\DomainException $e) {
             return back()->with('error', $e->getMessage());
+        } catch (QueryException $e) {
+            if (! $this->isSqliteBusy($e)) {
+                throw $e;
+            }
+
+            return back()->with('error', 'The ledger is busy. Refresh the journal and check its status before trying again.');
         }
     }
 
@@ -111,6 +119,21 @@ class JournalController extends Controller
             return back()->with('success', "Journal {$journal->journal_no} voided.");
         } catch (\DomainException $e) {
             return back()->with('error', $e->getMessage());
+        } catch (QueryException $e) {
+            if (! $this->isSqliteBusy($e)) {
+                throw $e;
+            }
+
+            return back()->with('error', 'The ledger is busy. Refresh the journal and check its status before trying again.');
         }
+    }
+
+    private function isSqliteBusy(QueryException $exception): bool
+    {
+        $code = $exception->errorInfo[1] ?? null;
+
+        // SQLite extended error codes retain BUSY (5) or LOCKED (6) in the low byte.
+        return DB::connection($exception->getConnectionName())->getDriverName() === 'sqlite'
+            && is_numeric($code) && in_array(((int) $code) & 0xFF, [5, 6], true);
     }
 }
