@@ -53,7 +53,8 @@ function submit(){ form.put(route('accounts.banks.update', props.bank.id)); }
     </template>
 </FormField><FormField label="Linked COA" required>
     <template #default="{ id, invalid }">
-        <SearchableSelect :id="id" v-model="form.account_id" :options="accountOptions" endpoint="/accounts/api/options/accounts"/>
+        <SearchableSelect :id="id" v-model="form.account_id" :options="accountOptions" endpoint="/accounts/api/options/accounts" disabled/>
+        <p class="text-sm text-muted-foreground">The linked ledger account cannot be changed here; contact accounting for a controlled migration.</p>
     </template>
 </FormField><FormField label="Opening Balance">
     <template #default="{ id, invalid }">

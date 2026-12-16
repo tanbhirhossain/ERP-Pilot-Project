@@ -6,6 +6,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Modules\ACCOUNTS\Interfaces\BankRepositoryInterface;
 use Modules\ACCOUNTS\Models\Bank;
 use Modules\CORE\Support\DataTableQuery;
@@ -66,7 +67,27 @@ class BankService
 
     public function update(Bank $bank, array $data): Bank
     {
-        return $this->repo->update($bank, $data);
+        return DB::transaction(function () use ($bank, $data): Bank {
+            // These fields have accounting consequences. Neither a hidden/read-only control nor
+            // a crafted HTTP request or internal service call may rewrite them without journals.
+            $locked = Bank::query()->lockForUpdate()->findOrFail($bank->id);
+            $errors = [];
+            if (array_key_exists('opening_balance', $data)
+                && (! is_numeric($data['opening_balance']) || round((float) $data['opening_balance'], 2) !== round((float) $locked->opening_balance, 2))) {
+                $errors['opening_balance'] = 'Opening balance cannot be changed here. An accounting adjustment is required.';
+            }
+            if (array_key_exists('account_id', $data) && (string) $data['account_id'] !== (string) $locked->account_id) {
+                $errors['account_id'] = 'The linked ledger account cannot be changed here. An accounting migration is required.';
+            }
+            if ($errors !== []) {
+                throw ValidationException::withMessages($errors);
+            }
+            // Even equivalent input is not written, preventing fractional or formatted values from
+            // mutating the original amount, and avoiding stale form values overwriting financial data.
+            unset($data['opening_balance'], $data['account_id']);
+
+            return $this->repo->update($locked, $data);
+        });
     }
 
     public function delete(Bank $bank): void
