@@ -52,6 +52,11 @@ class PosRepository implements PosRepositoryInterface
             $data['session_no'] = $this->nextSessionNo();
             $data['opened_by'] = auth()->id();
             $data['status'] = 'open';
+            // Set opened_at in app time, not the column default: the migration's
+            // useCurrent() writes SQLite's CURRENT_TIMESTAMP (UTC) while closed_at comes
+            // from PHP (Asia/Dhaka). A drawer opened 12:02 was closed 18:03 - six hours
+            // that never happened - and day-based reports filed the session on the wrong day.
+            $data['opened_at'] = $data['opened_at'] ?? now();
 
             return PosSession::create($data);
         });
