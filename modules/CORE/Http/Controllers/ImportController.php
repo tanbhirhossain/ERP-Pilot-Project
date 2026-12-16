@@ -7,6 +7,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\CORE\Exports\ImportTemplateExport;
 use Modules\CORE\Services\ImportService;
@@ -59,11 +60,17 @@ class ImportController extends Controller
 
         $path = $request->file('file')->store('imports');
 
-        $result = $this->imports->preview($type, storage_path('app/'.$path));
+        // The `local` disk is rooted at storage/app/private (Laravel 11+), so
+        // storage_path('app/'.$path) pointed one directory above the file that
+        // was actually written and every preview died with FileNotFoundException
+        // (rendered as "Server error"). Resolve through the disk that stored it.
+        $absolute = Storage::disk('local')->path($path);
+
+        $result = $this->imports->preview($type, $absolute);
 
         // Carry the stored path + result to the commit step / UI.
         $request->session()->put("import.{$type}", [
-            'path' => storage_path('app/'.$path),
+            'path' => $absolute,
             'result' => $result,
         ]);
 
