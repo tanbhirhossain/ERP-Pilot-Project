@@ -8,7 +8,10 @@ import StaticTable from '@core/Components/StaticTable.vue';
 import { useConfirm } from '@core/Composables/useConfirm';
 const { confirm } = useConfirm();
 const p = defineProps<{ advice:BankAdvice }>();
-async function money(v:any){ return Number(v||0).toLocaleString('en-BD',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+// Not async: an async helper hands the template a Promise, and Vue renders it as
+// "[object Promise]" in every cell it formats (found on the bank advice screen: the amount
+// column and the footer total).
+function money(v:any){ return Number(v||0).toLocaleString('en-BD',{minimumFractionDigits:2,maximumFractionDigits:2}); }
 async function confirmAdvice(){ if(await confirm({ title: 'Confirm this advice?', description: 'Confirmation locks the BEFTN file the bank will pay from. Confirm only when the amounts are final.', confirmLabel: 'Confirm Advice', danger: true })) router.post(route('payroll.bank-advices.confirm', p.advice.id), {}, {preserveScroll:true}); }
 async function markPaid(){ if(await confirm({ description: 'Mark as PAID and update slips?', danger: false })) router.post(route('payroll.bank-advices.paid', p.advice.id), {}, {preserveScroll:true}); }
 </script>
