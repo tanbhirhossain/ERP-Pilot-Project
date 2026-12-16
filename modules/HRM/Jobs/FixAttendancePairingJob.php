@@ -39,13 +39,6 @@ class FixAttendancePairingJob implements ShouldBeUnique, ShouldQueue
     /** A global month-sized repair is heavy; give it half an hour rather than let the worker kill it. */
     public int $timeout = 1800;
 
-    /**
-     * The worker re-reserves a job after `queue.connections.database.retry_after` (400s in this app), and a job
-     * that is still legitimately running at that point is handed to a second worker while the first is mid
-     * flight. So the reserve window for this job has to outlast its own ceiling — a month-sized repair clears and rebuilds ~31 000 rows, and a second concurrent attempt would fight it for the same rows.
-     */
-    public int $retryAfter = 1860;
-
     public int $uniqueFor = 3600;
 
     /**

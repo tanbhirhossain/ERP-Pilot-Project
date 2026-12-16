@@ -1,20 +1,8 @@
 <?php
 
 /**
- * A job must not outlive the window it is reserved for.
- *
- * `queue:work` marks a job "reserved" for `retry_after` seconds (400 in this app's database connection). If
- * the job is still running when that expires, the queue considers it lost and hands it to another worker —
- * not as a retry after a failure, but as a *second concurrent run of live work*. For a payroll batch that is
- * two workers computing the same sheet; for an attendance pairing repair, two clears of the same month
- * racing each other; for a device sync, two socket transfers of the same log and a `last_sync_at` written by
- * whichever one finishes last.
- *
- * The per-job `$timeout` is the declared ceiling of that work. So the reserve window has to be longer than
- * it — otherwise the ceiling is a promise the queue will not keep. Three jobs here had a timeout above 400
- * (`FixAttendancePairingJob` 1800, `ProcessSalarySheetJob` 900, `SyncDeviceJob` 420) and none had a
- * `$retryAfter`; they now do, and this pins the relationship so the next long-running job cannot be added
- * without one.
+ * DatabaseQueue uses the connection-wide retry_after, not a per-job property.
+ * Every declared job ceiling must fit within that actual reservation window.
  */
 
 use Illuminate\Support\Facades\File;
@@ -85,7 +73,7 @@ it('reserves every queue job for at least as long as its own ceiling', function 
             continue; // no declared ceiling means the worker's own --timeout governs, which is per-process
         }
 
-        $retryAfter = preg_match('/public\s+int\s+\$retryAfter\s*=\s*(\d+)/', $code, $m) ? (int) $m[1] : $window;
+        $retryAfter = $window;
 
         if ($retryAfter < $timeout + 60) {
             $offences[] = sprintf(
@@ -104,7 +92,7 @@ it('reserves every queue job for at least as long as its own ceiling', function 
 it('does not let a job rely on --timeout to avoid a double run', function (): void {
     // `--timeout` needs ext-pcntl (absent on a stock Windows PHP, where it silently does nothing), and it
     // *kills* the worker rather than stopping the unit of work. A job whose ceiling is that high must bound
-    // its own work — see hrm.sync.budget_seconds — and widen its reservation, which is what this file is about.
+    // its own work — see hrm.sync.budget_seconds — and configure an adequate connection-wide reservation window.
     $window = (int) config('queue.connections.database.retry_after');
     $aboveWithoutOverride = [];
 
@@ -116,12 +104,11 @@ it('does not let a job rely on --timeout to avoid a double run', function (): vo
         }
 
         $timeout = preg_match('/public\s+int\s+\$timeout\s*=\s*(\d+)/', $code, $m) ? (int) $m[1] : 0;
-        $declaresOverride = (bool) preg_match('/public\s+int\s+\$retryAfter\s*=/', $code);
 
-        if ($timeout > $window && ! $declaresOverride) {
+        if ($timeout + 60 > $window) {
             $aboveWithoutOverride[] = str_replace(base_path().'/', '', $path)." (timeout {$timeout}s > {$window}s reserve)";
         }
     }
 
-    expect($aboveWithoutOverride)->toBe([], "jobs that outlive the connection's reserve window must declare \$retryAfter:\n".implode("\n", $aboveWithoutOverride));
+    expect($aboveWithoutOverride)->toBe([], "jobs must fit within the actual database connection reserve window:\n".implode("\n", $aboveWithoutOverride));
 })->group('queue');
