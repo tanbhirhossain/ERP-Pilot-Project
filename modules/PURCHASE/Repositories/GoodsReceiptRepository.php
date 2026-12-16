@@ -87,7 +87,7 @@ class GoodsReceiptRepository implements GoodsReceiptRepositoryInterface
         $pref = config('purchase.code.receipt_prefix', 'GRN-');
 
         return DB::transaction(function () use ($pref, $pad): string {
-            $last = GoodsReceipt::where('receipt_no', 'like', $pref.'%')->lockForUpdate()->orderByDesc('id')->value('receipt_no');
+            $last = GoodsReceipt::withTrashed()->where('receipt_no', 'like', $pref.'%')->lockForUpdate()->orderByDesc('id')->value('receipt_no');
             $n = $last ? ((int) substr($last, strlen($pref)) + 1) : 1;
 
             return $pref.str_pad((string) $n, $pad, '0', STR_PAD_LEFT);

@@ -88,7 +88,7 @@ class VendorBillRepository implements VendorBillRepositoryInterface
         $pref = config('purchase.code.bill_prefix', 'PB-');
 
         return DB::transaction(function () use ($pref, $pad): string {
-            $last = VendorBill::where('bill_no', 'like', $pref.'%')->lockForUpdate()->orderByDesc('id')->value('bill_no');
+            $last = VendorBill::withTrashed()->where('bill_no', 'like', $pref.'%')->lockForUpdate()->orderByDesc('id')->value('bill_no');
             $n = $last ? ((int) substr($last, strlen($pref)) + 1) : 1;
 
             return $pref.str_pad((string) $n, $pad, '0', STR_PAD_LEFT);

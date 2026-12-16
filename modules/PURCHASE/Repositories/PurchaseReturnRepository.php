@@ -87,7 +87,7 @@ class PurchaseReturnRepository implements PurchaseReturnRepositoryInterface
         $pref = config('purchase.code.return_prefix', 'PR-');
 
         return DB::transaction(function () use ($pref, $pad): string {
-            $last = PurchaseReturn::where('return_no', 'like', $pref.'%')->lockForUpdate()->orderByDesc('id')->value('return_no');
+            $last = PurchaseReturn::withTrashed()->where('return_no', 'like', $pref.'%')->lockForUpdate()->orderByDesc('id')->value('return_no');
             $n = $last ? ((int) substr($last, strlen($pref)) + 1) : 1;
 
             return $pref.str_pad((string) $n, $pad, '0', STR_PAD_LEFT);

@@ -127,7 +127,7 @@ class PosRepository implements PosRepositoryInterface
         $pref = config('sales.code.pos_prefix', 'POS-');
 
         return DB::transaction(function () use ($pref, $pad): string {
-            $last = PosSale::where('pos_no', 'like', $pref.'%')->lockForUpdate()->orderByDesc('id')->value('pos_no');
+            $last = PosSale::withTrashed()->where('pos_no', 'like', $pref.'%')->lockForUpdate()->orderByDesc('id')->value('pos_no');
             $n = $last ? ((int) substr($last, strlen($pref)) + 1) : 1;
 
             return $pref.str_pad((string) $n, $pad, '0', STR_PAD_LEFT);
