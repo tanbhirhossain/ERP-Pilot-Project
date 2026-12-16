@@ -123,9 +123,18 @@ function normalise(options: ConfirmOptions | string, fallbackLabel = 'Confirm'):
     // that did not, which is most of them — and those are exactly where a default of `Delete` was wrong.
     const derived = describeAction(base.title, base.description, fallbackLabel);
 
+    const confirmLabel = base.confirmLabel ?? derived.confirmLabel;
+
+    // SQA-OBS-MOVEMENTS: "Cancel this movement?" derived the confirm button `Cancel`, and the dismiss
+    // button of the same dialog also reads `Cancel` — two identical buttons where the first one silently
+    // aborts. When the action *is* cancelling, the way out of the dialog says so in words: "Keep it".
+    // A caller who named the dismiss button keeps their wording.
+    const cancelLabel = base.cancelLabel ?? (confirmLabel.trim().toLowerCase() === 'cancel' ? 'Keep it' : undefined);
+
     return {
         ...base,
-        confirmLabel: base.confirmLabel ?? derived.confirmLabel,
+        confirmLabel,
+        cancelLabel,
         danger: base.danger ?? derived.danger,
     };
 }

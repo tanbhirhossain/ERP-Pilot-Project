@@ -357,6 +357,35 @@ describe('the button says what the action is', () => {
         await expect(answer).resolves.toBe('Balance carried forward');
     });
 
+    it('never draws two buttons called Cancel (SQA-OBS-MOVEMENTS)', async () => {
+        // "Cancel this movement?" derived a confirm button labelled `Cancel` while the dismiss button
+        // also reads `Cancel` — two identical buttons, and the first one silently aborts.
+        mountHost();
+
+        const answer = confirmDialog({ description: 'Cancel this movement?', danger: true });
+        await nextTick();
+
+        // Scope to the dialog that is open: earlier tests in this file leave theirs attached to body.
+        const dialog = [...document.body.querySelectorAll('[role="dialog"], [role="alertdialog"]')].pop();
+        const labels = [...(dialog?.querySelectorAll('button') ?? [])].map((el) => el.textContent?.trim());
+
+        expect(labels.filter((l) => l === 'Cancel')).toHaveLength(1);
+        expect(labels).toContain('Keep it');
+
+        [...(dialog?.querySelectorAll('button') ?? [])].find((el) => el.textContent?.trim() === 'Cancel')?.click();
+        await expect(answer).resolves.toBe(true);
+    });
+
+    it('keeps a dismiss label the caller named, even when the action is cancelling', async () => {
+        mountHost();
+
+        const answer = confirmDialog({ description: 'Cancel this movement?', cancelLabel: 'Back', danger: true });
+        await nextTick();
+
+        expect(button('Back')).toBeDefined();
+        settleDialog(false);
+        await expect(answer).resolves.toBe(false);
+    });
     it('uses Submit for a prompt whose wording names no verb', async () => {
         mountHost();
 
