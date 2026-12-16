@@ -182,6 +182,20 @@ class PurchaseRequisitionService
 
         $budget = $this->budgetPosition($req);
 
+        if ($req->status === 'draft') {
+            // The exception is only for a real budget refusal, never a way to approve
+            // an ordinary unfinished request or bypass the independent policy gate.
+            if ($budget === null || ! $budget['over']) {
+                throw new \DomainException('Submit the requisition before deciding on it; there is no budget breach to override.');
+            }
+
+            if ($req->items()->where('qty', '>', 0)->doesntExist()) {
+                throw new \DomainException('Submit needs at least one line with a quantity.');
+            }
+
+            $this->approvals->assertAllowed('purchase_requisition', $req->id, (float) $req->estimated_amount, $req->req_no);
+        }
+
         if ($budget !== null && $budget['over'] && ! $overrideBudget) {
             throw new \DomainException($this->budgetMessage($budget));
         }
