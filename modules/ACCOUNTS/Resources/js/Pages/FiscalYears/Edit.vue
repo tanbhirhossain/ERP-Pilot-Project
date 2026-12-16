@@ -30,7 +30,7 @@ function submit(){ form.put(route('accounts.fiscal-years.update', props.fiscalYe
     <template #default="{ id, invalid }">
         <Input :id="id" :aria-invalid="invalid" v-model="form.end_date" type="date"/>
     </template>
-</FormField></div><FormActions submit-label="Update" :processing="form.processing" :dirty="form.isDirty" cancel-href="route('accounts.fiscal-years.index')" />
+</FormField></div><FormActions submit-label="Update" :processing="form.processing" :dirty="form.isDirty" :cancel-href="route('accounts.fiscal-years.index')" />
         </FormSection>
 </form></div></AdminLayout>
 </template>

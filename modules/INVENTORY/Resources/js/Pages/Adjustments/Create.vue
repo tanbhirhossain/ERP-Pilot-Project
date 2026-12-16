@@ -69,7 +69,7 @@ function submit(){ form.post(route('inventory.adjustments.store')); }
           </div>
           <Button type="button" variant="outline" size="sm" @click="addItem"><Plus class="size-4"/> Add Item</Button>
         </div>
-        <FormActions submit-label="Create Adjustment" :processing="form.processing" :dirty="form.isDirty" cancel-href="route('inventory.adjustments.index')" />
+        <FormActions submit-label="Create Adjustment" :processing="form.processing" :dirty="form.isDirty" :cancel-href="route('inventory.adjustments.index')" />
           </FormSection>
     </form>
     </div>

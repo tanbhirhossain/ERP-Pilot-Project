@@ -54,7 +54,7 @@ function submit(){ form.put(route('accounts.coa.update', props.account.id)); }
     </template>
 </FormField>
         <div class="flex gap-4"><FormCheckbox v-model="form.is_group" label="Group" /><FormCheckbox v-model="form.is_active" label="Active" /></div>
-        <FormActions submit-label="Update" :processing="form.processing" :dirty="form.isDirty" cancel-href="route('accounts.coa.index')" />
+        <FormActions submit-label="Update" :processing="form.processing" :dirty="form.isDirty" :cancel-href="route('accounts.coa.index')" />
           </FormSection>
     </form>
     </div>

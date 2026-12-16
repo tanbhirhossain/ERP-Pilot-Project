@@ -79,7 +79,7 @@ function submit(){ form.post(route('inventory.warehouses.store')); }
     </template>
 </FormField>
         <div class="flex gap-4"><FormCheckbox v-model="form.is_default" label="Default" /><FormCheckbox v-model="form.is_active" label="Active" /><FormCheckbox v-model="form.allow_negative_stock" label="Allow Negative" /></div>
-        <FormActions submit-label="Create" :processing="form.processing" :dirty="form.isDirty" cancel-href="route('inventory.warehouses.index')" />
+        <FormActions submit-label="Create" :processing="form.processing" :dirty="form.isDirty" :cancel-href="route('inventory.warehouses.index')" />
           </FormSection>
     </form>
     </div>

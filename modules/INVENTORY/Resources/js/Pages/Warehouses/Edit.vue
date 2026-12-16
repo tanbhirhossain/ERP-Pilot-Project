@@ -34,7 +34,7 @@ function submit(){ form.put(route('inventory.warehouses.update', props.warehouse
     <template #default="{ id, invalid }">
         <SearchableSelect :id="id" v-model="form.manager_user_id" :options="userOptions" placeholder="Select" clearable />
     </template>
-</FormField><div class="flex gap-4"><FormCheckbox v-model="form.is_default" label="Default" /><FormCheckbox v-model="form.is_active" label="Active" /></div><FormActions submit-label="Update" :processing="form.processing" :dirty="form.isDirty" cancel-href="route('inventory.warehouses.index')" />
+</FormField><div class="flex gap-4"><FormCheckbox v-model="form.is_default" label="Default" /><FormCheckbox v-model="form.is_active" label="Active" /></div><FormActions submit-label="Update" :processing="form.processing" :dirty="form.isDirty" :cancel-href="route('inventory.warehouses.index')" />
         </FormSection>
 </form></div>    </PageHeader>
   </AdminLayout>

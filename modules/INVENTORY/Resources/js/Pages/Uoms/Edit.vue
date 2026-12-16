@@ -41,7 +41,7 @@ function submit(){ form.put(route('inventory.uoms.update', props.uom.id)); }
     <template #default="{ id, invalid }">
         <Input :id="id" :aria-invalid="invalid" v-model="form.conversion_factor" type="number" min="0.0001" step="0.0001"/>
     </template>
-</FormField><FormCheckbox v-model="form.is_active" label="Active" /><FormActions submit-label="Update" :processing="form.processing" :dirty="form.isDirty" cancel-href="route('inventory.uoms.index')" />
+</FormField><FormCheckbox v-model="form.is_active" label="Active" /><FormActions submit-label="Update" :processing="form.processing" :dirty="form.isDirty" :cancel-href="route('inventory.uoms.index')" />
         </FormSection>
 </form></div>    </PageHeader>
   </AdminLayout>

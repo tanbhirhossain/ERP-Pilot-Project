@@ -27,7 +27,7 @@ function submit(){ form.put(route('inventory.brands.update', props.brand.id)); }
     <template #default="{ id, invalid }">
         <Input :id="id" :aria-invalid="invalid" v-model="form.code"/>
     </template>
-</FormField><FormActions submit-label="Update" :processing="form.processing" :dirty="form.isDirty" cancel-href="route('inventory.brands.index')" />
+</FormField><FormActions submit-label="Update" :processing="form.processing" :dirty="form.isDirty" :cancel-href="route('inventory.brands.index')" />
         </FormSection>
 </form></div>    </PageHeader>
   </AdminLayout>

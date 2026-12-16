@@ -91,7 +91,7 @@ function submit() {
         </div>
       </FormSection>
 
-      <FormActions submit-label="Create Draft" :processing="false" cancel-href="route('purchase.landed-costs.index')" />
+      <FormActions submit-label="Create Draft" :processing="false" :cancel-href="route('purchase.landed-costs.index')" />
       </form>
     </div>
   </AdminLayout>

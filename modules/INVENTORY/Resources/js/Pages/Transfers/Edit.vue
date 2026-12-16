@@ -34,7 +34,7 @@ function submit(){ form.put(route('inventory.transfers.update', props.transfer.i
     <template #default="{ id, invalid }">
         <Textarea :id="id" :aria-invalid="invalid" v-model="form.reason" rows="2"/>
     </template>
-</FormField></div><div class="bg-card border rounded-xl shadow-sm p-4 space-y-3 col-span-full"><h3 class="font-semibold text-sm">Items</h3><div v-for="(it,i) in form.items" :key="i" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 border rounded p-2"><div class="space-y-1"><Label>Product</Label><SearchableSelect v-model="it.product_id" endpoint="/inventory/api/options/products" placeholder="Search"/></div><div class="space-y-1"><Label>Qty</Label><Input v-model.number="it.qty_requested" type="number" step="0.01"/></div></div></div><FormActions submit-label="Update" :processing="form.processing" :dirty="form.isDirty" cancel-href="route('inventory.transfers.index')" />
+</FormField></div><div class="bg-card border rounded-xl shadow-sm p-4 space-y-3 col-span-full"><h3 class="font-semibold text-sm">Items</h3><div v-for="(it,i) in form.items" :key="i" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 border rounded p-2"><div class="space-y-1"><Label>Product</Label><SearchableSelect v-model="it.product_id" endpoint="/inventory/api/options/products" placeholder="Search"/></div><div class="space-y-1"><Label>Qty</Label><Input v-model.number="it.qty_requested" type="number" step="0.01"/></div></div></div><FormActions submit-label="Update" :processing="form.processing" :dirty="form.isDirty" :cancel-href="route('inventory.transfers.index')" />
         </FormSection>
 </form></div>    </PageHeader>
   </AdminLayout>

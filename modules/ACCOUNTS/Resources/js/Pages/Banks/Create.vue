@@ -69,7 +69,7 @@ function submit(){ form.post(route('accounts.banks.store')); }
     </template>
 </FormField></div>
         <div class="flex gap-4"><FormCheckbox v-model="form.is_default" label="Default" /><FormCheckbox v-model="form.is_active" label="Active" /></div>
-        <FormActions submit-label="Create" :processing="form.processing" :dirty="form.isDirty" cancel-href="route('accounts.banks.index')" />
+        <FormActions submit-label="Create" :processing="form.processing" :dirty="form.isDirty" :cancel-href="route('accounts.banks.index')" />
           </FormSection>
     </form>
     </div>

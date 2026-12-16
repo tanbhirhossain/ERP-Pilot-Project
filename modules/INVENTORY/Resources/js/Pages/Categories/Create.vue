@@ -50,7 +50,7 @@ function submit(){ form.post(route('inventory.categories.store')); }
         <Input :id="id" :aria-invalid="invalid" v-model.number="form.sort_order" type="number"/>
     </template>
 </FormField><label class="flex items-center gap-2 text-sm pt-6"><input type="checkbox" v-model="form.is_active" class="rounded"/> Active</label></div>
-        <FormActions submit-label="Create" :processing="form.processing" :dirty="form.isDirty" cancel-href="route('inventory.categories.index')" />
+        <FormActions submit-label="Create" :processing="form.processing" :dirty="form.isDirty" :cancel-href="route('inventory.categories.index')" />
           </FormSection>
     </form>
     </div>

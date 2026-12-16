@@ -39,7 +39,7 @@ function submit(){ form.post(route('accounts.fiscal-years.store')); }
     <template #default="{ id, invalid }">
         <Textarea :id="id" :aria-invalid="invalid" v-model="form.notes" rows="2"/>
     </template>
-</FormField><FormActions submit-label="Create" :processing="form.processing" :dirty="form.isDirty" cancel-href="route('accounts.fiscal-years.index')" />
+</FormField><FormActions submit-label="Create" :processing="form.processing" :dirty="form.isDirty" :cancel-href="route('accounts.fiscal-years.index')" />
         </FormSection>
 </form></div>
   </AdminLayout>

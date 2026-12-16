@@ -33,7 +33,7 @@ function submit(){ form.put(route('inventory.categories.update', props.category.
     <template #default="{ id, invalid }">
         <SearchableSelect :id="id" v-model="form.parent_id" :options="parentOptions" placeholder="Top" clearable />
     </template>
-</FormField></div><FormActions submit-label="Update" :processing="form.processing" :dirty="form.isDirty" cancel-href="route('inventory.categories.index')" />
+</FormField></div><FormActions submit-label="Update" :processing="form.processing" :dirty="form.isDirty" :cancel-href="route('inventory.categories.index')" />
         </FormSection>
 </form></div>    </PageHeader>
   </AdminLayout>

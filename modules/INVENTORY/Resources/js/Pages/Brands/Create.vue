@@ -31,7 +31,7 @@ function submit(){ form.post(route('inventory.brands.store')); }
     <template #default="{ id, invalid }">
         <Input :id="id" :aria-invalid="invalid" v-model="form.website"/>
     </template>
-</FormField><FormCheckbox v-model="form.is_active" label="Active" /><FormActions submit-label="Create" :processing="form.processing" :dirty="form.isDirty" cancel-href="route('inventory.brands.index')" />
+</FormField><FormCheckbox v-model="form.is_active" label="Active" /><FormActions submit-label="Create" :processing="form.processing" :dirty="form.isDirty" :cancel-href="route('inventory.brands.index')" />
         </FormSection>
 </form></div>
       </PageHeader>

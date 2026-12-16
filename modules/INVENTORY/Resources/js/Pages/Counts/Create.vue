@@ -24,7 +24,7 @@ function submit(){ form.post(route('inventory.counts.store')); }
     <template #default="{ id, invalid }">
         <SearchableSelect :id="id" v-model="form.warehouse_id" :options="warehouseOptions" placeholder="Select warehouse"/>
     </template>
-</FormField><FormActions submit-label="Create" :processing="form.processing" :dirty="form.isDirty" cancel-href="route('inventory.counts.index')" />
+</FormField><FormActions submit-label="Create" :processing="form.processing" :dirty="form.isDirty" :cancel-href="route('inventory.counts.index')" />
         </FormSection>
 </form></div>    </PageHeader>
   </AdminLayout>

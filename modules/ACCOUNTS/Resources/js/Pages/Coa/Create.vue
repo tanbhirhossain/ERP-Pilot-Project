@@ -66,7 +66,7 @@ function submit(){ form.post(route('accounts.coa.store')); }
           <FormCheckbox v-model="form.is_group" label="Group (no postings)" />
           <FormCheckbox v-model="form.is_active" label="Active" />
         </div>
-        <FormActions submit-label="Create Account" :processing="form.processing" :dirty="form.isDirty" cancel-href="route('accounts.coa.index')" />
+        <FormActions submit-label="Create Account" :processing="form.processing" :dirty="form.isDirty" :cancel-href="route('accounts.coa.index')" />
           </FormSection>
     </form>
     </div>
