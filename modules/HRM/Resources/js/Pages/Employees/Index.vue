@@ -8,10 +8,36 @@ import PageHeader from '@core/Components/PageHeader.vue';
 import ConfirmDialog from '@core/Components/ConfirmDialog.vue';
 import DataTable, { type DataTableColumn } from '@core/Components/DataTable.vue';
 import StatusBadge from '@core/Components/StatusBadge.vue';
+import { Button } from '@/components/ui/button';
 import type { Paginator } from '@core/types';
 import { formatDate, formatNumber } from '@core/Utils/format';
 interface Row { id:number; employee_id:string; biometric_id?:string|null; full_name:string; email?:string; phone?:string; department?:{name:string}; designation?:{name:string}; employment_type:string; status:string; joining_date?:string; user_id?:number|null; user_name?:string|null; payment_method?:string|null; bank_name?:string|null; bank_account_no?:string|null }
-const props = defineProps<{ employees: Paginator<Row>; selfService?: { active:number; linked:number; accounts:number } }>();
+const props = defineProps<{ employees: Paginator<Row>; selfService?: { active:number; linked:number; accounts:number }; credentials?: { employee_id:string; name?:string|null; email?:string|null; password:string } | null }>();
+
+/**
+ * SQA-OBS-01. The temporary password used to ride in the success toast: unreadable by the third
+ * second, impossible to copy, and gone forever. It is a credential, so it gets the same one-time
+ * reveal card the API tokens page already uses - shown once from a pulled session key.
+ */
+const creds = ref(props.credentials ?? null);
+const credsCopied = ref(false);
+const credsHidden = ref(false);
+function dismissCreds() {
+  credsHidden.value = true;
+  creds.value = null;
+}
+async function copyCreds() {
+  if (!creds.value) return;
+  try {
+    await navigator.clipboard.writeText(`Employee ID: ${creds.value.employee_id}\nPassword: ${creds.value.password}`);
+    credsCopied.value = true;
+    setTimeout(() => (credsCopied.value = false), 2000);
+  } catch {
+    // No clipboard permission (plain HTTP, embedded frame): the text stays selectable, which is
+    // the Tokens.vue fallback too.
+    credsCopied.value = false;
+  }
+}
 
 /**
  * Self-service coverage. An employee with no `user_id` cannot sign in, so My HR, my payslips and my
@@ -57,6 +83,28 @@ function confirmDelete(){ if(!pending.value) return; processing.value=true; rout
       <span class="text-muted-foreground">
         Link one from the employee&rsquo;s Edit page, field &ldquo;Linked user account&rdquo;.
       </span>
+    </div>
+    <div
+      v-if="creds && !credsHidden"
+      class="mt-4 rounded-xl border border-emerald-500/30 bg-emerald-500/[0.06] p-5"
+    >
+      <p class="text-sm font-semibold text-emerald-800">
+        Sign-in created for {{ creds.name || creds.employee_id }} ({{ creds.employee_id }})
+      </p>
+      <p class="mt-0.5 text-xs text-muted-foreground">
+        Temporary password &mdash; shown once. It must be changed on first sign-in, so share it now; it cannot be shown again.
+      </p>
+      <div class="mt-3 flex flex-wrap items-center gap-2">
+        <code class="min-w-0 flex-1 truncate rounded-md border bg-background px-3 py-2 font-mono text-xs">{{ creds.password }}</code>
+        <Button size="sm" variant="outline" class="rounded-full" @click="copyCreds">
+          {{ credsCopied ? 'Copied' : 'Copy employee ID + password' }}
+        </Button>
+        <Button size="sm" variant="ghost" class="rounded-full" @click="dismissCreds">I have shared it</Button>
+      </div>
+      <p class="mt-2 text-xs text-muted-foreground">
+        Sign-in name: <span class="font-mono">{{ creds.email || creds.employee_id }}</span>
+        <template v-if="creds.email"> &middot; employee ID <span class="font-mono">{{ creds.employee_id }}</span> also works</template>
+      </p>
     </div>
     <DataTable route-name="hrm.employees.index" title="Employees" :columns="columns" :rows="employees.data" :meta="employees.meta" search-placeholder="Search by ID, name, email..."
       :filter-defs="[

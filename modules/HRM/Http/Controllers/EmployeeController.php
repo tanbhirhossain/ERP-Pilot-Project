@@ -29,6 +29,9 @@ class EmployeeController extends Controller
         $dt = DataTableQuery::fromRequest($r, ['id', 'employee_id', 'biometric_id', 'full_name', 'created_at', 'joining_date'], ['department_id', 'designation_id', 'status', 'payment_method']);
 
         return Inertia::render('HRM::Employees/Index', [
+            // Pulled, not read: the password is shown once on the render that follows the redirect
+            // and is gone on the next request, like the API-token reveal (SQA-OBS-01).
+            'credentials' => $r->session()->pull('employee_credentials'),
             'employees' => PaginatedResource::from($this->svc->paginate($dt)->through(fn (Employee $e) => [
                 'id' => $e->id, 'employee_id' => $e->employee_id, 'biometric_id' => $e->biometric_id, 'full_name' => $e->full_name ?? trim($e->first_name.' '.$e->last_name), 'email' => $e->email, 'phone' => $e->phone, 'department' => $e->department ? ['id' => $e->department->id, 'name' => $e->department->name] : null, 'designation' => $e->designation ? ['id' => $e->designation->id, 'name' => $e->designation->name] : null, 'employment_type' => $e->employment_type, 'status' => $e->status, 'joining_date' => $e->joining_date?->toDateString(), 'created_at' => $e->created_at?->toIso8601String(),
                 // Who can sign in as this person. Self-service (My HR, my payslips, my leave) reads
@@ -80,14 +83,32 @@ class EmployeeController extends Controller
         }
         $result = $this->svc->createWithLogin($data);
 
+        /*
+         * SQA-OBS-01: the temporary password used to be appended to the success toast. A toast is
+         * the wrong place for a credential: it is gone in five seconds, it is read over shoulders,
+         * and — unlike the API-token reveal this copies — it cannot be copied or re-read. The
+         * password now travels in its own session key and the index shows it once in a reveal
+         * card, the same shape Tokens.vue already uses for an issued API token.
+         */
         $message = 'Employee created successfully.';
         if (($result['tempPassword'] ?? null) !== null) {
-            $message .= ' Login for '.$result['employee']->employee_id.' created — temporary password: '.$result['tempPassword'].'. It must be changed on first sign-in, so share it now: it cannot be shown again.';
+            $message .= ' A sign-in was created for '.$result['employee']->employee_id.'.';
         } elseif ($result['loginLinked'] ?? false) {
             $message .= ' Linked to the existing user account.';
         }
 
-        return redirect()->route('hrm.employees.index')->with('success', $message);
+        $redirect = redirect()->route('hrm.employees.index')->with('success', $message);
+
+        if (($result['tempPassword'] ?? null) !== null) {
+            $redirect->with('employee_credentials', [
+                'employee_id' => $result['employee']->employee_id,
+                'name' => $result['employee']->full_name,
+                'email' => $result['employee']->email,
+                'password' => $result['tempPassword'],
+            ]);
+        }
+
+        return $redirect;
     }
 
     public function edit(Employee $employee): Response
