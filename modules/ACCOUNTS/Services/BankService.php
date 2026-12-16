@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\ACCOUNTS\Interfaces\BankRepositoryInterface;
 use Modules\ACCOUNTS\Models\Account;
+use Modules\ACCOUNTS\Models\AccountLedger;
 use Modules\ACCOUNTS\Models\Bank;
 use Modules\CORE\Support\DataTableQuery;
 
@@ -55,6 +56,11 @@ class BankService
                 if (Bank::query()->where('account_id', $data['account_id'])->exists()) {
                     throw ValidationException::withMessages([
                         'account_id' => 'This ledger account is already linked to a bank. Choose a separate account.',
+                    ]);
+                }
+                if (AccountLedger::query()->where('account_id', $data['account_id'])->exists()) {
+                    throw ValidationException::withMessages([
+                        'account_id' => 'This ledger account already has posted history. A controlled bank take-on and reconciliation is required.',
                     ]);
                 }
             }
