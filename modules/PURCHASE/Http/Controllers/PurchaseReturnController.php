@@ -49,7 +49,12 @@ class PurchaseReturnController extends Controller
     {
         $return->load(['vendor', 'warehouse', 'order', 'receipt', 'bill', 'items.product', 'journal']);
 
-        return Inertia::render('PURCHASE::Returns/Show', ['ret' => $return]);
+        return Inertia::render('PURCHASE::Returns/Show', [
+            'ret' => $return,
+            // A return page offered Edit/Post/Void to every viewer; the routes demand these grants.
+            'canManage' => (bool) request()->user()?->can('purchase.returns.manage'),
+            'canPost' => (bool) request()->user()?->can('purchase.returns.post'),
+        ]);
     }
 
     public function edit(PurchaseReturn $return): Response

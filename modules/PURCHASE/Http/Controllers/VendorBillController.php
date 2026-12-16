@@ -69,6 +69,12 @@ class VendorBillController extends Controller
         return Inertia::render('PURCHASE::Bills/Show', [
             'bill' => $bill,
             'canPay' => (bool) request()->user()?->can('purchase.payments.manage'),
+            // The page must not offer a button a role is refused: the Return / Post / Void routes
+            // each demand their own grant, and a Purchase Maker clicking them got a 403 page.
+            'canManage' => (bool) request()->user()?->can('purchase.bills.manage'),
+            'canPost' => (bool) request()->user()?->can('purchase.bills.post'),
+            'canVoid' => (bool) request()->user()?->can('purchase.bills.void'),
+            'canReturn' => (bool) request()->user()?->can('purchase.returns.manage'),
             'paymentAccounts' => request()->user()?->can('purchase.payments.manage')
                 ? Bank::active()->whereNotNull('account_id')->orderBy('name')->get(['id', 'name'])->map(fn ($b) => ['value' => $b->id, 'label' => $b->name])
                 : [],

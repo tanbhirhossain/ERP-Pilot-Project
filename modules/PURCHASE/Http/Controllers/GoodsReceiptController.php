@@ -52,6 +52,10 @@ class GoodsReceiptController extends Controller
             'canManage' => (bool) request()->user()?->can('purchase.receipts.manage'),
             'canPost' => (bool) request()->user()?->can('purchase.receipts.post'),
             'canVoid' => (bool) request()->user()?->can('purchase.receipts.void'),
+            // Creating a bill / a return is a separate grant from seeing the receipt; without
+            // these the page showed buttons whose routes answered 403.
+            'canBill' => (bool) request()->user()?->can('purchase.bills.manage'),
+            'canReturn' => (bool) request()->user()?->can('purchase.returns.manage'),
         ]);
     }
 

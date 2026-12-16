@@ -12,7 +12,7 @@ import SearchableSelect from '@core/Components/SearchableSelect.vue';
 import { FileText } from 'lucide-vue-next';
 import StaticTable from '@core/Components/StaticTable.vue';
 import { confirmDialog, promptDialog } from '@core/Composables/useConfirm';
-const props = defineProps<{ bill: VendorBill; canPay: boolean; paymentAccounts: { value: number; label: string }[] }>();
+const props = defineProps<{ bill: VendorBill; canPay: boolean; paymentAccounts: { value: number; label: string }[]; canManage?: boolean; canPost?: boolean; canVoid?: boolean; canReturn?: boolean }>();
 const page = usePage() as any;
 const paymentError = computed(() => Object.values(pay.errors)[0]);
 const pay = useForm({ amount: '', payment_date: new Date().toISOString().slice(0,10), method: 'cash', bank_id: null as number | null, reference_no: '' });
@@ -50,12 +50,12 @@ async function voidPay(p: any){ const reason = await promptDialog({ title: `Void
             <p class="text-sm">Total: <span class="font-mono font-bold">{{ formatCurrency(Number(bill.total_amount)) }}</span> · Paid: {{ formatCurrency(Number(bill.paid_amount)) }} <span v-if="returnsApplied > 0">· Less returns: {{ formatCurrency(returnsApplied) }} · Outstanding: <span class="font-mono font-bold">{{ formatCurrency(outstanding) }}</span></span> <span v-if="bill.journal" class="text-xs text-muted-foreground">· Journal {{ bill.journal.journal_no }}</span></p>
           </div>
           <div class="flex gap-2">
-            <Link :href="route('purchase.bills.edit', bill.id)"><Button variant="outline" size="sm">Edit</Button></Link>
+            <Link v-if="canManage" :href="route('purchase.bills.edit', bill.id)"><Button variant="outline" size="sm">Edit</Button></Link>
             <a :href="route('core.documents.pdf', { type: 'bill', id: bill.id })" target="_blank"><Button variant="outline" size="sm">⬇ PDF</Button></a>
-            <Button v-if="bill.status==='draft'" size="sm" @click="postBill">Post — AP</Button>
-            <Button v-if="bill.status==='draft'" size="sm" variant="ghost" class="text-destructive hover:text-destructive" title="Delete this draft bill" @click="askDelete">Delete</Button>
-            <Button v-if="bill.status==='posted'" size="sm" variant="destructive" @click="voidBill">Void — Reverse AP</Button>
-            <Link v-if="bill.status==='posted'" :href="route('purchase.returns.create', { bill_id: bill.id })"><Button size="sm" variant="outline">Return / Debit Note</Button></Link>
+            <Button v-if="bill.status==='draft' && canPost" size="sm" @click="postBill">Post — AP</Button>
+            <Button v-if="bill.status==='draft' && canManage" size="sm" variant="ghost" class="text-destructive hover:text-destructive" title="Delete this draft bill" @click="askDelete">Delete</Button>
+            <Button v-if="bill.status==='posted' && canVoid" size="sm" variant="destructive" @click="voidBill">Void — Reverse AP</Button>
+            <Link v-if="bill.status==='posted' && canReturn" :href="route('purchase.returns.create', { bill_id: bill.id })"><Button size="sm" variant="outline">Return / Debit Note</Button></Link>
           </div>
         </div>
         <p v-if="bill.vendor_reference" class="mt-1 text-xs text-muted-foreground">Vendor Ref: {{ bill.vendor_reference }}</p>

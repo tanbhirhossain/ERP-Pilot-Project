@@ -72,6 +72,9 @@ class MakerCheckerSeeder extends Seeder
         'purchase.orders.approve',
         'purchase.receipts.post',
         'purchase.bills.post',
+        'purchase.returns.post',
+        'purchase.bills.void',
+        'purchase.receipts.void',
         'accounts.coa.manage',
         'accounts.journals.post',
         'accounts.journals.void',
@@ -171,6 +174,9 @@ class MakerCheckerSeeder extends Seeder
             'purchase.receipts.view', 'purchase.receipts.manage',
             'purchase.bills.view', 'purchase.bills.manage',
             'purchase.payments.manage',
+            // The returns list is part of the Purchase desk even for a drafter: a maker sees a
+            // vendor return and what it settled, but raising or posting one stays on the checker side.
+            'purchase.returns.view',
             'purchase.reports.view',
             // Vendor picker on order/bill/RFQ forms.
             'partner.vendors.view',
@@ -205,6 +211,13 @@ class MakerCheckerSeeder extends Seeder
                 'purchase.orders.approve',
                 'purchase.receipts.post',
                 'purchase.bills.post',
+                // Returns (debit notes) and voiding a posted document are decisions: the desk
+                // could not reach either path before these grants, so the Return button on a
+                // posted bill / GRN led straight to a 403 for both roles.
+                'purchase.returns.manage',
+                'purchase.returns.post',
+                'purchase.bills.void',
+                'purchase.receipts.void',
             ]),
             'Accounts Maker' => $accountsMaker,
             'Accounts Checker' => array_merge($accountsMaker, [

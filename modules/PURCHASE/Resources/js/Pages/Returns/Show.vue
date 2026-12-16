@@ -9,7 +9,7 @@ import StatusBadge from '@core/Components/StatusBadge.vue';
 import { formatCurrency, formatDate } from '@core/Utils/format';
 import StaticTable from '@core/Components/StaticTable.vue';
 import { confirmDialog } from '@core/Composables/useConfirm';
-const props = defineProps<{ ret: PurchaseReturn }>();
+const props = defineProps<{ ret: PurchaseReturn; canManage?: boolean; canPost?: boolean }>();
 function tone(s:string){ if(s==='posted') return 'success'; if(s==='draft') return 'warning'; if(s==='cancelled') return 'danger'; return 'neutral'; }
 // SQA-070 — void a posted return (stock back IN + AP journal voided + vendor balance restored).
 async function voidReturn(){ if (await confirmDialog({ title: 'Void this return?', description: 'Stock comes back IN and the AP debit note is reversed. This cannot be undone.', confirmLabel: 'Void', danger: true })) router.post(route('purchase.returns.void', props.ret.id)); }
@@ -31,9 +31,9 @@ async function voidReturn(){ if (await confirmDialog({ title: 'Void this return?
             <p class="text-sm">Total: <span class="font-mono font-bold">{{ formatCurrency(Number($props.ret.total_amount)) }}</span> <span v-if="$props.ret.journal" class="text-xs text-muted-foreground">· Journal {{ $props.ret.journal.journal_no }}</span></p>
           </div>
           <div class="flex gap-2">
-            <Link :href="route('purchase.returns.edit', $props.ret.id)"><Button variant="outline" size="sm">Edit</Button></Link>
-            <Button v-if="$props.ret.status==='draft'" size="sm" @click="router.post(route('purchase.returns.post', $props.ret.id))">Post — Stock OUT + AP Debit</Button>
-            <Button v-if="$props.ret.status==='posted'" size="sm" variant="destructive" title="Void this posted return" @click="voidReturn">Void — Reverse Return</Button>
+            <Link v-if="canManage" :href="route('purchase.returns.edit', $props.ret.id)"><Button variant="outline" size="sm">Edit</Button></Link>
+            <Button v-if="$props.ret.status==='draft' && canPost" size="sm" @click="router.post(route('purchase.returns.post', $props.ret.id))">Post — Stock OUT + AP Debit</Button>
+            <Button v-if="$props.ret.status==='posted' && canPost" size="sm" variant="destructive" title="Void this posted return" @click="voidReturn">Void — Reverse Return</Button>
           </div>
         </div>
         <p v-if="$props.ret.notes" class="mt-2 text-sm bg-muted/30 rounded p-2">{{ $props.ret.notes }}</p>

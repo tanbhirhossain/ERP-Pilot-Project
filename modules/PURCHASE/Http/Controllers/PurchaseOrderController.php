@@ -58,6 +58,9 @@ class PurchaseOrderController extends Controller
             'canManage' => $user?->can('purchase.orders.manage') ?? false,
             'canConfirm' => $user?->can('purchase.orders.confirm') ?? false,
             'canApprove' => $user?->can('purchase.orders.approve') ?? false,
+            // Creating a receipt or a bill from the order is a bills/receipts grant, not an orders one.
+            'canReceive' => $user?->can('purchase.receipts.manage') ?? false,
+            'canBill' => $user?->can('purchase.bills.manage') ?? false,
         ]);
     }
 

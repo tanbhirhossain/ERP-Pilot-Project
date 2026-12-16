@@ -10,7 +10,7 @@ import { FileText } from 'lucide-vue-next';
 import StaticTable from '@core/Components/StaticTable.vue';
 import { confirmDialog } from '@core/Composables/useConfirm';
 import { computed, ref } from 'vue';
-const props = defineProps<{ receipt: GoodsReceipt; canManage: boolean; canPost: boolean; canVoid: boolean }>();
+const props = defineProps<{ receipt: GoodsReceipt; canManage: boolean; canPost: boolean; canVoid: boolean; canBill?: boolean; canReturn?: boolean }>();
 const page = usePage() as any;
 const flashError = computed(() => page.props.flash?.error);
 const posting = ref(false);
@@ -57,8 +57,8 @@ async function askDelete() {
             <Button v-if="canManage && receipt.status === 'draft'" size="sm" variant="ghost" class="text-destructive hover:text-destructive" title="Delete this draft GRN" @click="askDelete">Delete</Button>
             <Button v-if="receipt.status==='draft' && canPost" size="sm" :disabled="posting" @click="confirmReceipt">{{ posting ? 'Confirming…' : 'Confirm Receive — Stock IN' }}</Button>
             <Button v-if="receipt.status==='posted' && canVoid" size="sm" variant="destructive" @click="voidReceipt">Void — Reverse Stock</Button>
-            <Link v-if="receipt.status==='posted'" :href="route('purchase.bills.create', { receipt_id: receipt.id })"><Button size="sm" variant="outline">Create Bill</Button></Link>
-            <Link v-if="receipt.status==='posted'" :href="route('purchase.returns.create', { receipt_id: receipt.id })"><Button size="sm" variant="outline">Return</Button></Link>
+            <Link v-if="receipt.status==='posted' && canBill" :href="route('purchase.bills.create', { receipt_id: receipt.id })"><Button size="sm" variant="outline">Create Bill</Button></Link>
+            <Link v-if="receipt.status==='posted' && canReturn" :href="route('purchase.returns.create', { receipt_id: receipt.id })"><Button size="sm" variant="outline">Return</Button></Link>
           </div>
         </div>
         <p v-if="receipt.notes" class="mt-2 text-sm bg-muted/30 rounded p-2">{{ receipt.notes }}</p>
