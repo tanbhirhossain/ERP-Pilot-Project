@@ -87,6 +87,11 @@ class AccountsDemoSeeder extends Seeder
             [$income, '4001', 'Sales Revenue', 'income', 'credit', []],
             [$income, '4002', 'Service Revenue', 'income', 'credit', []],
             [$income, '4900', 'Other Income', 'income', 'credit', []],
+            // Stock adjustment gain: AdjustmentService posts the credit leg here
+            // (accounts.defaults.adjustment_gain_code). The live SQA database had this row from an
+            // earlier hand-made fix, but no seeder carried it, so a fresh install could not post a
+            // gain adjustment at all.
+            [$income, '4910', 'Stock Adjustment Gain', 'income', 'credit', []],
             // Expenses
             [$expense, '5001', 'Cost of Goods Sold', 'expense', 'debit', []],
             [$expense, '5100', 'Purchases', 'expense', 'debit', []],
@@ -96,6 +101,16 @@ class AccountsDemoSeeder extends Seeder
             [$expense, '5300', 'Rent Expense', 'expense', 'debit', []],
             [$expense, '5400', 'Utilities', 'expense', 'debit', []],
             [$expense, '5500', 'Bank Charges', 'expense', 'debit', []],
+            // Stock adjustment loss: the debit side of a negative adjustment
+            // (accounts.defaults.adjustment_loss_code = 5610). The live SQA database had this row
+            // from an earlier hand-made fix, but no seeder carried it or 4910, so a fresh install
+            // could not post an adjustment at all.
+            [$expense, '5610', 'Stock Adjustment Loss', 'expense', 'debit', []],
+            // Landed-cost allocation credits this account when a cost line names no account of its
+            // own (`accounts.defaults.landed_cost_code` = 6000). The chart shipped without it, so the
+            // landed-cost create screen said "Optional - defaults to 6000" and the allocate step then
+            // refused with "the chart of accounts has no account coded '6000'".
+            [$expense, '6000', 'Landed Cost Expense', 'expense', 'debit', []],
         ];
 
         foreach ($children as [$parent, $code, $name, $type, $nature, $extra]) {
