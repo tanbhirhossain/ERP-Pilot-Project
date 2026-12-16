@@ -107,12 +107,30 @@ class EmployeeMovementController extends Controller
     public function approve(EmployeeMovement $movement): RedirectResponse
     {
         try {
-            $this->svc->approve($movement);
+            $approved = $this->svc->approve($movement);
         } catch (\DomainException $e) {
             return back()->withErrors(['movement' => $e->getMessage()]);
         }
 
-        return back()->with('success', "Movement {$movement->movement_no} approved — employee master and salary history updated.");
+        // SQA-OBS-MOVEMENTS: the toast claimed "employee master and salary history updated" even when
+        // every "To" field was blank and approving the movement changed nothing. Say what actually
+        // moved, and say so plainly when nothing did.
+        $changed = [];
+        if ($approved && (int) $approved->to_department_id !== (int) $approved->from_department_id) {
+            $changed[] = 'department';
+        }
+        if ($approved && (int) $approved->to_designation_id !== (int) $approved->from_designation_id) {
+            $changed[] = 'designation';
+        }
+        if ($approved && abs((float) $approved->to_salary - (float) $approved->from_salary) > 0.009) {
+            $changed[] = 'salary';
+        }
+
+        $message = $changed === []
+            ? "Movement {$movement->movement_no} approved - nothing on the movement differs from the employee's current record, so no field was changed."
+            : "Movement {$movement->movement_no} approved - updated: ".implode(', ', $changed).'.';
+
+        return back()->with('success', $message);
     }
 
     public function reject(Request $r, EmployeeMovement $movement): RedirectResponse
