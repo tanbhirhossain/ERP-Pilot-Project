@@ -43,6 +43,8 @@ Route::middleware(['web', 'auth'])->prefix('payroll')->name('payroll.')->group(f
     Route::post('slips/{slip}/payment-status', [PayrollSlipController::class, 'setPaymentStatus'])->middleware(PermissionMiddleware::class.':payroll.slips.pay')->name('slips.payment-status');
 
     Route::get('increments', [SalaryIncrementController::class, 'index'])->middleware(PermissionMiddleware::class.':payroll.increments.manage')->name('increments.index');
+    // Literal segment before any {increment} binding, or "eligible-count" is read as an id.
+    Route::get('increments/eligible-count', [SalaryIncrementController::class, 'eligibleCount'])->middleware(PermissionMiddleware::class.':payroll.increments.manage')->name('increments.eligible-count');
     Route::get('increments/create', [SalaryIncrementController::class, 'create'])->middleware(PermissionMiddleware::class.':payroll.increments.manage')->name('increments.create');
     Route::post('increments', [SalaryIncrementController::class, 'store'])->middleware(PermissionMiddleware::class.':payroll.increments.manage')->name('increments.store');
     Route::post('increments/{increment}/approve', [SalaryIncrementController::class, 'approve'])->middleware(PermissionMiddleware::class.':payroll.increments.approve')->name('increments.approve');
