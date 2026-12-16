@@ -472,11 +472,11 @@ public function recordPayment(Invoice $invoice, array $data): Payment
                 $fresh->update(['payment_status' => 'paid', 'status' => 'paid']);
             } elseif ($paidCents > 0) {
                 $fresh->update(['payment_status' => 'partial', 'status' => 'partially_paid']);
-            } elseif ($settled === false) {
-                // Credited but nothing collected: still has a balance, so not back to plain posted
-                // is fine either way - the payment_status column is what the badge reads.
-                $fresh->update(['payment_status' => 'partial', 'status' => 'partially_paid']);
             } else {
+                // Nothing collected and the subledger is open again: the invoice is back to
+                // unpaid/posted. An earlier draft of this fix sent `$settled === false` here to
+                // `partial`, which left a fully-refunded invoice reading "partial" with a zero
+                // paid amount and a receivable the ledger said was open.
                 $fresh->update(['payment_status' => 'unpaid', 'status' => 'posted']);
             }
 
