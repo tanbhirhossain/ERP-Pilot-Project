@@ -56,7 +56,7 @@ const awardedTo = computed(() => {
     const awards = rfq.value.awards ?? [];
     const names = [...new Set(awards.map((a: any) => a.quote?.vendor?.name).filter(Boolean))];
 
-    if (names.length === 0) return awarded ? 'see awards' : 'not yet';
+    if (names.length === 0) return awarded.value ? 'see awards' : 'not yet';
     if (names.length === 1) return names[0];
 
     return `${names.length} vendors — split by line (see Awarded)`;
@@ -475,8 +475,8 @@ async function destroyRound() {
                     <span class="font-mono text-xs">{{ a.quote?.vendor?.name ?? 'vendor #' + a.quote_id }}</span>
                     <span>{{ a.description ?? 'line #' + a.rfq_line_id }}</span>
                     <span class="font-mono text-xs">{{ Number(a.qty) }} × {{ formatCurrency(Number(a.unit_price)) }}</span>
-                    <Link v-if="a.purchase_order_id" :href="route('purchase.orders.show', a.purchase_order_id)" class="text-primary hover:underline">
-                        PO #{{ a.purchase_order_id }}
+                    <Link v-if="a.order_id" :href="route('purchase.orders.show', a.order_id)" class="text-primary hover:underline">
+                        PO #{{ a.order_id }}
                     </Link>
                 </li>
             </ul>
