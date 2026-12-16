@@ -98,6 +98,9 @@ Route::middleware(['web', 'auth'])->prefix('payroll')->name('payroll.')->group(f
 
     Route::get('bonuses', [PayrollBonusController::class, 'index'])->middleware(PermissionMiddleware::class.':payroll.bonus.manage')->name('bonuses.index');
     Route::post('bonuses/policies', [PayrollBonusController::class, 'storePolicy'])->middleware(PermissionMiddleware::class.':payroll.bonus.manage')->name('bonuses.policies.store');
+    Route::put('bonuses/policies/{policy}', [PayrollBonusController::class, 'updatePolicy'])->middleware(PermissionMiddleware::class.':payroll.bonus.manage')->name('bonuses.policies.update');
+    Route::delete('bonuses/policies/{policy}', [PayrollBonusController::class, 'destroyPolicy'])->middleware(PermissionMiddleware::class.':payroll.bonus.manage')->name('bonuses.policies.destroy');
+    Route::delete('bonuses/{run}', [PayrollBonusController::class, 'destroyRun'])->middleware(PermissionMiddleware::class.':payroll.bonus.manage')->name('bonuses.destroy');
     Route::post('bonuses/{run}/release', [PayrollBonusController::class, 'release'])->middleware(PermissionMiddleware::class.':payroll.bonus.manage')->name('bonuses.release');
     Route::post('bonuses/generate', [PayrollBonusController::class, 'generate'])->middleware(PermissionMiddleware::class.':payroll.bonus.manage')->name('bonuses.generate');
 
