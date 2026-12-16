@@ -38,7 +38,7 @@ function convert(id:number){
         <div class="flex gap-2">
             <Button v-if="quotation.status==='draft'" @click="sendQ(quotation.id)" size="sm" variant="outline">Send</Button>
             <Button v-if="quotation.status==='draft' || quotation.status==='sent'" @click="acceptQ(quotation.id)" size="sm" variant="outline">Accept</Button>
-            <Button v-if="quotation.status==='sent' || quotation.status==='draft'" @click="openConvert" size="sm" class="bg-emerald-600 hover:bg-emerald-700">Convert to Order</Button>
+            <Button v-if="['draft','sent','accepted'].includes(quotation.status)" @click="openConvert" size="sm" class="bg-emerald-600 hover:bg-emerald-700">Convert to Order</Button>
             <Link :href="route('sales.quotations.edit', quotation.id)"><Button variant="outline" size="sm">Edit</Button></Link>
           </div>
       </template>
