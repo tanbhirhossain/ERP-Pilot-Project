@@ -307,6 +307,33 @@ class InvoiceService
      * Returns null when the invoice has no receivable row (nothing to compare against), so the
      * caller falls back to the paid_amount arithmetic unchanged.
      */
+    /**
+     * Re-derive the settlement status from the subledger after a credit note lands.
+     *
+     * A return credit settles part of the receivable and may settle it completely without any
+     * cash arriving - the invoice header has to follow, or it sits on Partially paid (or Posted)
+     * showing a balance the subledger says is zero, and the over-payment guard then refuses the
+     * payment that would have cleared it. No-op when the invoice has no receivable row.
+     */
+    public function syncSettlementStatus(Invoice $invoice): void
+    {
+        $invoice = $invoice->fresh();
+        if (! $invoice || ! in_array($invoice->status, ['posted', 'paid', 'partially_paid', 'overdue'], true)) {
+            return;
+        }
+        $settled = $this->settledAgainstSubledger($invoice);
+        if ($settled === null) {
+            return;
+        }
+        if ($settled) {
+            $invoice->update(['payment_status' => 'paid', 'status' => 'paid']);
+        } elseif (round((float) $invoice->paid_amount, 2) > 0) {
+            $invoice->update(['payment_status' => 'partial', 'status' => 'partially_paid']);
+        } else {
+            $invoice->update(['payment_status' => 'partial', 'status' => 'partially_paid']);
+        }
+    }
+
     private function settledAgainstSubledger(Invoice $invoice): ?bool
     {
         if (! $invoice->journal_id) {

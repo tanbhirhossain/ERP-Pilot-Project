@@ -140,6 +140,13 @@ class SalesReturnService
             }
             $ret->update(['status' => 'approved', 'journal_id' => $journalId, 'approved_by' => auth()->id(), 'approved_at' => now()]);
 
+            // The credit note settles part of the receivable; the invoice header has to follow it,
+            // otherwise an invoice fully covered by the return still reads Partially paid (or
+            // Posted) with a balance the subledger says is zero.
+            if ($ret->invoice) {
+                app(InvoiceService::class)->syncSettlementStatus($ret->invoice);
+            }
+
             return $ret->fresh(['items', 'journal']);
         });
     }

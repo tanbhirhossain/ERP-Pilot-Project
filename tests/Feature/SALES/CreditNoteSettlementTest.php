@@ -83,3 +83,34 @@ it('marks an invoice paid when a credit note plus cash settle it', function () {
     expect($invoice->payment_status)->toBe('paid');
     expect((float) $invoice->paid_amount)->toBe(600.0);
 });
+
+it('marks the invoice paid when the credit note alone covers it', function () {
+    $customer = Partner::create(['partner_code' => 'CUS-CN-2', 'type' => 'customer', 'name' => 'Full Credit Customer']);
+    $warehouse = Warehouse::create(['name' => 'Main Warehouse', 'code' => 'WH-CN-2']);
+    $product = Product::create([
+        'name' => 'CN service 2', 'sku' => 'SVC-CN-2', 'type' => 'service',
+        'status' => 'active', 'is_active' => true, 'valuation_method' => 'weighted',
+        'cost_price' => 0, 'selling_price' => 500.00, 'vat_rate' => 0,
+    ]);
+
+    $svc = app(InvoiceService::class);
+    $invoice = $svc->create([
+        'customer_id' => $customer->id, 'warehouse_id' => $warehouse->id,
+        'invoice_date' => now()->toDateString(),
+        'items' => [[
+            'product_id' => $product->id, 'product_name' => $product->name, 'sku' => $product->sku,
+            'qty' => 2, 'unit_price' => 500.00, 'discount_pct' => 0, 'vat_rate' => 0,
+        ]],
+    ]);
+    $svc->post($invoice->fresh());
+    $invoice->refresh();
+
+    // The return credit note settles the receivable completely - no cash involved at all.
+    DB::table('acc_receivables')->where('journal_id', $invoice->journal_id)
+        ->update(['received_amount' => 1000, 'status' => 'paid']);
+    $svc->syncSettlementStatus($invoice);
+
+    $invoice->refresh();
+    expect($invoice->status)->toBe('paid', 'a fully credited invoice stayed Posted');
+    expect($invoice->payment_status)->toBe('paid');
+});
