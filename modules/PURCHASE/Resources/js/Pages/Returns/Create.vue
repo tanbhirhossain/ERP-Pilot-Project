@@ -14,7 +14,10 @@ import { computed } from 'vue';
 import { useUnsavedGuard } from '@core/Composables/useUnsavedGuard';
 const props = defineProps<{ receipt?: any, bill?: any }>();
 const src = props.receipt ?? props.bill;
-const initItems = src?.items?.map((it:any)=>({ product_id: it.product_id, receipt_item_id: it.id ?? null, qty: 1, unit_price: Number(it.unit_price), discount_pct: Number(it.discount_pct||0), vat_rate: Number(it.vat_rate||0) })) ?? [{ product_id: null as number|null, receipt_item_id: null as number|null, qty: 1, unit_price: null as number|null, discount_pct: 0, vat_rate: 0 }];
+// Only a receipt's own line id belongs in receipt_item_id. Opening the form from a BILL
+// handed the bill line id over instead, which is not a purchase_receipt_items row: the server
+// refused the whole return with "items.0.receipt_item_id is invalid".
+const initItems = src?.items?.map((it:any)=>({ product_id: it.product_id, receipt_item_id: (props.receipt ? it.id : null) ?? null, qty: 1, unit_price: Number(it.unit_price), discount_pct: Number(it.discount_pct||0), vat_rate: Number(it.vat_rate||0) })) ?? [{ product_id: null as number|null, receipt_item_id: null as number|null, qty: 1, unit_price: null as number|null, discount_pct: 0, vat_rate: 0 }];
 const form = useForm({
   vendor_id: src?.vendor_id ?? null as number|null,
   warehouse_id: src?.warehouse_id ?? null as number|null,
