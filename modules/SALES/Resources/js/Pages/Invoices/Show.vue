@@ -13,11 +13,21 @@ import StaticTable from '@core/Components/StaticTable.vue';
 import { useConfirm } from '@core/Composables/useConfirm';
 import ActivityTimeline from '@core/Components/ActivityTimeline.vue';
 import AttachmentPanel from '@core/Components/AttachmentPanel.vue';
+import SearchableSelect from '@core/Components/SearchableSelect.vue';
 const { confirm, prompt } = useConfirm();
-defineProps<{ invoice:Invoice; activities?: any[]; attachments?: any[]; canManageAttachments?: boolean }>();
+defineProps<{ invoice:Invoice; activities?: any[]; attachments?: any[]; canManageAttachments?: boolean; paymentAccounts?: { value:number; label:string }[] }>();
 const payAmount=ref(0), payMethod=ref('cash'), payDate=ref(new Date().toISOString().slice(0,10));
+// Non-cash collections need a bank/wallet account: the server refuses a bank or bKash payment without
+// one ("Choose an active bank or wallet linked to a ledger account for non-cash payment"), and this
+// form had no field to pick it - so Bank and bKash were unreachable from the invoice page.
+const payBankId=ref<number|null>(null);
+const payError=ref('');
+function pay(id:number){
+    payError.value='';
+    if (payMethod.value !== 'cash' && !payBankId.value) { payError.value='Choose the bank or wallet account the money went into.'; return; }
+    router.post(route('sales.invoices.pay', id), {amount: payAmount.value, payment_date: payDate.value, method: payMethod.value, bank_id: payMethod.value==='cash' ? null : payBankId.value}, {preserveScroll:true, onError:(e:any)=>{ payError.value=Object.values(e||{})[0] ? String(Object.values(e)[0]) : '' }});
+}
 async function post(id:number){ if(await confirm({ description: 'Post invoice? Stock will be deducted & journal created.', danger: false })) router.post(route('sales.invoices.post', id)); }
-async function pay(id:number){ router.post(route('sales.invoices.pay', id), {amount: payAmount.value, payment_date: payDate.value, method: payMethod.value}); }
 // SQA-087 — the void route existed with zero UI; the server requires a reason, so prompt for it.
 async function voidPay(p:any){ const reason = await prompt({ title: `Void ${p.payment_no}?`, description: 'The collection reverses: invoice balance, receivable and ledger are updated.', confirmLabel: 'Void payment', danger: true }); if (reason === null) return; router.post(route('sales.invoices.payments.void', p.id), { reason }, {preserveScroll:true}); }
 </script>
@@ -42,9 +52,11 @@ async function voidPay(p:any){ const reason = await prompt({ title: `Void ${p.pa
           <h2 class="text-sm font-semibold">Record payment</h2>
           <p class="mt-0.5 text-xs text-muted-foreground">Enter the amount, method and payment date.</p>
         </div>
-        <div class="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
+        <p v-if="payError" role="alert" class="mb-3 text-sm text-destructive">{{ payError }}</p>
+        <div class="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
           <div class="min-w-0 space-y-1"><Label for="invoice-pay-amount">Amount</Label><Input id="invoice-pay-amount" v-model.number="payAmount" type="number" step="0.01" class="w-full font-mono" /></div>
           <div class="min-w-0 space-y-1"><Label for="invoice-pay-method">Method</Label><select id="invoice-pay-method" v-model="payMethod" class="h-10 w-full rounded-md border bg-background px-3 text-sm"><option value="cash">Cash</option><option value="bank">Bank</option><option value="bkash">bKash</option></select></div>
+          <div v-if="payMethod !== 'cash'" class="min-w-0 space-y-1"><Label for="invoice-pay-bank">Bank / wallet account</Label><SearchableSelect id="invoice-pay-bank" v-model="payBankId" :options="paymentAccounts ?? []" placeholder="Select account" /></div>
           <div class="min-w-0 space-y-1"><Label for="invoice-pay-date">Date</Label><Input id="invoice-pay-date" v-model="payDate" type="date" class="w-full" /></div>
           <Button type="button" @click="pay(invoice.id)">Record Payment</Button>
         </div>

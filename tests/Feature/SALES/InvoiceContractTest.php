@@ -144,3 +144,85 @@ test('a posted invoice cannot be edited', function () {
     expect((float) $invoice->fresh()->total_amount)->toBe(600.00, 'a posted invoice accepted an edit')
         ->and($invoice->fresh()->status)->toBe('posted');
 });
+
+/**
+ * The Record-payment panel on an invoice offered Bank and bKash beside Cash but had no field to pick
+ * the bank/wallet account, while InvoiceService::recordPayment refuses any non-cash method without
+ * one ("Choose an active bank or wallet linked to a ledger account for non-cash payment").
+ * Non-cash collections were therefore unreachable from the sales invoice screen.
+ *
+ * These pin the two halves: a bank payment is refused without a bank and posts against it when
+ * chosen, and the Show page hands the form the active bank list the way the vendor bill screen does.
+ */
+test('a bank payment needs a bank account and then posts against it', function () {
+    [$customer, $warehouse, $product] = invoiceFixtures();
+
+    $mk = fn (string $code, string $name, string $type = 'asset', string $nature = 'debit') => \Modules\ACCOUNTS\Models\Account::firstOrCreate(
+        ['code' => $code],
+        ['name' => $name, 'account_type' => $type, 'nature' => $nature,
+         'level' => 1, 'is_group' => false, 'is_posting' => true, 'is_active' => true,
+         'currency' => 'BDT', 'opening_balance' => 0],
+    );
+    $mk('1100', 'Accounts Receivable');
+    $mk('1200', 'Inventory');
+    $mk('4001', 'Sales Revenue', 'income', 'credit');
+    $mk('5001', 'Cost of Goods Sold', 'expense', 'debit');
+    $bankAccount = $mk('100299', 'Bank Test Account');
+
+    \Modules\ACCOUNTS\Models\FiscalYear::create([
+        'name' => 'FY 2026-27', 'code' => 'FY2627-INVPAY',
+        'start_date' => now()->startOfYear()->toDateString(),
+        'end_date' => now()->endOfYear()->toDateString(),
+        'status' => 'open',
+    ]);
+    $bank = \Modules\ACCOUNTS\Models\Bank::create([
+        'name' => 'Test Bank', 'bank_name' => 'Test Bank Ltd', 'code' => 'BNK-INV-1',
+        'account_no' => '000111222', 'account_id' => $bankAccount->id, 'is_active' => true,
+    ]);
+
+    // A service line: posting needs no stock for this test's purpose (the collection is what is
+    // under test), and the invoice still journals to AR and revenue.
+    $svcProduct = Product::create([
+        'name' => 'Invoice pay service', 'sku' => 'SVC-INVPAY-1', 'type' => 'service',
+        'status' => 'active', 'is_active' => true, 'valuation_method' => 'weighted',
+        'cost_price' => 0, 'selling_price' => 200.00, 'vat_rate' => 0,
+    ]);
+
+    // A posted invoice, so the receivable subledger exists for the collection to settle.
+    $svc = app(\Modules\SALES\Services\InvoiceService::class);
+    $invoice = $svc->create([
+        'customer_id' => $customer->id, 'warehouse_id' => $warehouse->id,
+        'invoice_date' => now()->toDateString(),
+        'items' => [[
+            'product_id' => $svcProduct->id, 'product_name' => $svcProduct->name, 'sku' => $svcProduct->sku,
+            'qty' => 2, 'unit_price' => 200.00, 'discount_pct' => 0, 'vat_rate' => 0,
+        ]],
+    ]);
+    $svc->post($invoice->fresh());
+
+    $response = $this->post(route('sales.invoices.pay', $invoice->id), [
+        'amount' => 100, 'payment_date' => now()->toDateString(), 'method' => 'bank',
+    ]);
+    $response->assertSessionHas('error');
+    expect(\Modules\SALES\Models\Payment::where('invoice_id', $invoice->id)->count())->toBe(0);
+
+    $response = $this->post(route('sales.invoices.pay', $invoice->id), [
+        'amount' => 100, 'payment_date' => now()->toDateString(), 'method' => 'bank', 'bank_id' => $bank->id,
+    ]);
+    $response->assertSessionHasNoErrors();
+    $response->assertSessionHas('success');
+
+    $payment = \Modules\SALES\Models\Payment::where('invoice_id', $invoice->id)->first();
+    expect($payment)->not->toBeNull()
+        ->and($payment->method)->toBe('bank')
+        ->and((int) $payment->bank_id)->toBe($bank->id)
+        ->and((float) $payment->amount)->toBe(100.0)
+        ->and($payment->journal_id)->not->toBeNull('the collection posted no journal');
+});
+
+test('the invoice show page passes the active bank list to the payment form', function () {
+    $source = file_get_contents((new ReflectionClass(\Modules\SALES\Http\Controllers\InvoiceController::class))->getFileName());
+
+    expect($source)->toContain("'paymentAccounts'");
+    expect($source)->toContain('Bank::active()');
+});
