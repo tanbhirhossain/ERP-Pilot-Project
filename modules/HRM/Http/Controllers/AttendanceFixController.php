@@ -137,7 +137,15 @@ class AttendanceFixController extends Controller
         ];
 
         if ($dry) {
-            return back()->with('success', "DRY RUN: {$wrong->count()} suspect pairs, {$dailyCount} daily rows ({$rosterDerived} of them Off Day/Holiday/On Leave rows that the rebuild reclassifies from the roster, not from punches), and {$logCount} logs (of which {$logProcessed} are processed). No data changed.".($preview['clipped'] ? " The repair only finalises days up to {$preview['last_repairable_date']}; anything later stays with the nightly pipeline." : ''))->with('preview', $preview);
+            // Counts read like a person wrote them: the dry-run preview said "1 daily rows" (SQA-014).
+            $plural = fn (int $n, string $one, string $many): string => $n === 1 ? "1 {$one}" : "{$n} {$many}";
+            $pairsText = $plural($wrong->count(), 'suspect pair', 'suspect pairs');
+            $dailyText = $plural($dailyCount, 'daily row', 'daily rows');
+            $rosterText = $plural($rosterDerived, 'row', 'rows');
+            $logsText = $plural($logCount, 'log', 'logs');
+            $processedText = $plural($logProcessed, 'is processed', 'are processed');
+
+            return back()->with('success', "DRY RUN: {$pairsText}, {$dailyText} ({$rosterText} of them Off Day/Holiday/On Leave rows that the rebuild reclassifies from the roster, not from punches), and {$logsText} (of which {$logProcessed} {$processedText}). No data changed.".($preview['clipped'] ? " The repair only finalises days up to {$preview['last_repairable_date']}; anything later stays with the nightly pipeline." : ''))->with('preview', $preview);
         }
         $globalPending = AttendanceLog::query()->where('is_processed', false)->where('punch_time', '>=', $from.' 00:00:00')->where('punch_time', '<=', $to.' 23:59:59')->count();
         $reprocessLimitCount = $globalPending + $logProcessed;

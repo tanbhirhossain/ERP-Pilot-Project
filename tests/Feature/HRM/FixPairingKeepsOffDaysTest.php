@@ -139,6 +139,22 @@ test('the dry run counts the roster-derived rows the rebuild reclassifies', func
     expect(AttendanceDaily::query()->where('employee_id', $employee->employee_id)->count())->toBe(1);
 });
 
+test('the dry-run sentence counts in English, not "1 daily rows" (SQA-014)', function (): void {
+    $this->travelTo(Carbon::parse('2026-11-05 12:00:00'));
+    $employee = fpoEmployee();
+    AttendanceDaily::query()->create(['employee_id' => $employee->employee_id, 'duty_date' => '2026-10-09', 'status' => 'Off Day']);
+
+    $response = $this->actingAs(fpoFixUser())
+        ->post(route('hrm.attendance.fix'), [
+            'scope' => 'employee', 'employee_id' => $employee->employee_id,
+            'from' => '2026-10-01', 'to' => '2026-10-31', 'dry_run' => 1,
+        ]);
+
+    $flash = (string) $response->getSession()->get('success');
+    expect($flash)->toContain('DRY RUN:')
+        ->and($flash)->not->toMatch('/\b1 (daily rows|suspect pairs|logs)\b/')
+        ->and($flash)->toContain('1 daily row (');
+});
 test('AMZDemoSeeder lays the requested October 2026 calendar for L402003 and L1009001', function (): void {
     $this->travelTo(Carbon::parse('2026-11-05 12:00:00'));
     $this->seed(AMZDemoSeeder::class);
