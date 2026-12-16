@@ -11,6 +11,7 @@ use Modules\ACCOUNTS\Interfaces\AccountsPostingProviderInterface;
 use Modules\ACCOUNTS\Support\ChartOfAccounts;
 use Modules\CORE\Support\DataTableQuery;
 use Modules\INVENTORY\Interfaces\InventoryStockProviderInterface;
+use Modules\INVENTORY\Interfaces\InventoryValuationProviderInterface;
 use Modules\INVENTORY\Models\Product;
 use Modules\PARTNER\Services\PartnerBalanceService;
 use Modules\PURCHASE\Interfaces\PurchaseReturnRepositoryInterface;
@@ -59,9 +60,44 @@ class PurchaseReturnService
         return DB::transaction(function () use ($ret): PurchaseReturn {
             $ret->load(['items.product', 'vendor']);
             // 1) Stock OUT (return to vendor)
+            //
+            // The units leave at what the shelf actually paid for them, not at the bill price. The
+            // old call sent no unit_cost at all, so every purchase return wrote a zero-cost OUT
+            // move while the stock card quietly relieved the weighted average: a 1 unit return of a
+            // product held at 1,300 (bill price 1,250) took 1,300 off the shelf, credited the GL
+            // for 1,250, and left the movement ledger showing 0. Stock, ledger and audit trail then
+            // told three different stories about the same unit.
+            $relievedValue = 0.0;
             if (app()->bound(InventoryStockProviderInterface::class)) {
                 $provider = app(InventoryStockProviderInterface::class);
-                $items = $ret->items->map(fn ($it) => ['product_id' => $it->product_id, 'variant_id' => $it->variant_id, 'warehouse_id' => $ret->warehouse_id, 'qty' => (float) $it->qty])->toArray();
+                $valuator = app()->bound(InventoryValuationProviderInterface::class)
+                    ? app(InventoryValuationProviderInterface::class)
+                    : null;
+                $items = $ret->items->map(function ($it) use ($ret, $valuator) {
+                    $cost = 0.0;
+                    if ($valuator) {
+                        $product = $it->product ?? Product::find($it->product_id);
+                        $cost = (float) $valuator->getUnitCost($it->product_id, $it->variant_id, $ret->warehouse_id);
+                        if ($product && $product->valuation_method === 'fifo' && app()->bound(\Modules\INVENTORY\Services\ValuationService::class)) {
+                            $fifo = app(\Modules\INVENTORY\Services\ValuationService::class)
+                                ->getFifoCost($it->product_id, $it->variant_id, $ret->warehouse_id, (float) $it->qty);
+                            if ((float) ($fifo['unit_cost'] ?? 0) > 0.001) {
+                                $cost = (float) $fifo['unit_cost'];
+                            }
+                        }
+                    }
+
+                    return [
+                        'product_id' => $it->product_id,
+                        'variant_id' => $it->variant_id,
+                        'warehouse_id' => $ret->warehouse_id,
+                        'qty' => (float) $it->qty,
+                        'unit_cost' => $cost,
+                    ];
+                })->toArray();
+                foreach ($items as $row) {
+                    $relievedValue += (float) $row['qty'] * (float) $row['unit_cost'];
+                }
                 // deductStock = OUT
                 $provider->deductStock($items, $ret->return_no, 'purchase_return');
             }
@@ -86,8 +122,26 @@ class PurchaseReturnService
                 $total = (float) $ret->total_amount;
                 // AP Dr (debit note reduces payable)
                 $lines[] = new JournalLineData(accountId: $apId, debit: $total, description: "Return {$ret->return_no} - {$ret->vendor?->name}");
-                // Inventory Cr
-                $lines[] = new JournalLineData(accountId: $invId, credit: $subtotal, description: "Return inventory {$ret->return_no}");
+                // Inventory Cr: the value the shelf let go of. When the bill price differs from the
+                // carrying cost (a landed cost has since been capitalised, or older units averaged
+                // in), the difference is the cost of the goods that left and belongs in COGS rather
+                // than being invented on the inventory account.
+                $invCredit = $relievedValue > 0.005 ? round((float) $relievedValue, 2) : round((float) $subtotal, 2);
+                $lines[] = new JournalLineData(accountId: $invId, credit: $invCredit, description: "Return inventory {$ret->return_no}");
+                // The bill says one price, the shelf carries another. Whichever way the gap falls it
+                // is a cost of goods that left the building, so it closes against COGS and the
+                // journal stays balanced without inventing an inventory adjustment.
+                // The debit side is fixed by the bill: AP is debited the total and VAT is credited
+                // its own share, so Inventory's credit is what makes the journal balance. A shelf
+                // cost above the bill price leaves a debit to COGS (the goods cost more than the
+                // vendor refunds); below it, a credit.
+                $costGap = round($invCredit - (float) $subtotal, 2);
+                if (abs($costGap) > 0.005) {
+                    $cogsId = ChartOfAccounts::requireId($posting, config('accounts.defaults.cogs_code', '5001'), $purpose);
+                    $lines[] = $costGap > 0
+                        ? new JournalLineData(accountId: $cogsId, debit: $costGap, description: "Cost of goods returned {$ret->return_no}")
+                        : new JournalLineData(accountId: $cogsId, credit: abs($costGap), description: "Cost of goods returned {$ret->return_no}");
+                }
                 // VAT Cr
                 if ($vat > 0) {
                     $vatId = ChartOfAccounts::requireId($posting, $vatCode, $purpose);
