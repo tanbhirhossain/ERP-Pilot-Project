@@ -58,6 +58,7 @@ beforeEach(function () {
         ['1330', 'VAT Input', 'asset', 'debit'],
         ['2100', 'Accounts Payable', 'liability', 'credit'],
         ['2115', 'Goods Received Not Invoiced', 'liability', 'credit'],
+        ['1001', 'Cash in Hand', 'asset', 'debit'],
     ] as [$code, $name, $type, $nature]) {
         Account::firstOrCreate(['code' => $code], [
             'name' => $name, 'account_type' => $type, 'nature' => $nature,
@@ -166,4 +167,77 @@ test('a posted bill offers Return and Void to the checker only, never a dead but
 
     $makerReceipt = $props('purchase.maker@example.com', "/purchase/receipts/{$receipt->id}", 'PURCHASE::Receipts/Show');
     expect($makerReceipt['canReturn'] ?? null)->toBeFalse('maker must not be shown a return button the route refuses');
+});
+
+test('a paid bill and a billed receipt do not offer a void the service refuses', function () {
+    $suffix = 'PDV'.random_int(1000, 9999);
+    actingAs(User::first());
+
+    $warehouse = Warehouse::create([
+        'name' => "PDV Store {$suffix}", 'code' => 'PDV-W'.$suffix, 'type' => 'main',
+        'is_active' => true, 'allow_negative_stock' => false,
+    ]);
+    $product = Product::create([
+        'name' => "PDV Widget {$suffix}", 'sku' => 'PDV-W'.$suffix, 'type' => 'stockable',
+        'status' => 'active', 'is_active' => true, 'valuation_method' => 'weighted',
+        'cost_price' => 100, 'selling_price' => 200, 'vat_rate' => 0,
+    ]);
+    $vendor = Partner::create(['partner_code' => 'PDV-V'.$suffix, 'type' => 'vendor', 'name' => "PDV Supplier {$suffix}"]);
+
+    $order = app(PurchaseOrderService::class)->create([
+        'vendor_id' => $vendor->id, 'warehouse_id' => $warehouse->id,
+        'order_date' => now()->toDateString(),
+        'items' => [[
+            'product_id' => $product->id, 'product_name' => $product->name, 'sku' => $product->sku,
+            'qty' => 1, 'unit_price' => 100,
+        ]],
+    ]);
+    $order = app(PurchaseOrderService::class)->confirm($order->fresh());
+    $line = $order->fresh('items')->items->first();
+
+    $receipt = app(GoodsReceiptService::class)->create([
+        'order_id' => $order->id, 'vendor_id' => $vendor->id, 'warehouse_id' => $warehouse->id,
+        'receipt_date' => now()->toDateString(),
+        'items' => [[
+            'order_item_id' => $line->id, 'product_id' => $line->product_id,
+            'product_name' => $line->product_name, 'sku' => $line->sku,
+            'qty' => 1, 'unit_price' => 100, 'discount_pct' => 0, 'vat_rate' => 0,
+        ]],
+    ]);
+    $receipt = app(GoodsReceiptService::class)->post($receipt->fresh());
+
+    $bill = app(VendorBillService::class)->create([
+        'order_id' => $order->id, 'receipt_id' => $receipt->id,
+        'vendor_id' => $vendor->id, 'warehouse_id' => $warehouse->id,
+        'bill_date' => now()->toDateString(),
+        'items' => [[
+            'product_id' => $product->id, 'product_name' => $product->name, 'sku' => $product->sku,
+            'qty' => 1, 'unit_price' => 100, 'discount_pct' => 0, 'vat_rate' => 0,
+        ]],
+    ]);
+    $bill = app(VendorBillService::class)->post($bill->fresh());
+
+    $checker = User::where('email', 'purchase.checker@example.com')->firstOrFail();
+
+    // A live bill against the receipt: the page says so and does not offer the void button.
+    actingAs($checker);
+    $receiptProps = $this->get("/purchase/receipts/{$receipt->id}")->assertOk()->viewData('page')['props'];
+    expect($receiptProps['hasActiveBill'] ?? null)->toBeTrue('a billed GRN must be flagged on the page');
+
+    // A posted bill with no cash on it can be reversed.
+    $billProps = $this->get("/purchase/bills/{$bill->id}")->assertOk()->viewData('page')['props'];
+    expect((float) $bill->fresh()->paid_amount)->toBe(0.0)
+        ->and($billProps['canVoid'] ?? null)->toBeTrue();
+
+    // Once cash is recorded the service refuses the bill void, so the page must say the payments go first.
+    app(\Modules\PURCHASE\Services\VendorBillService::class)->recordPayment($bill->fresh(), [
+        'amount' => 40, 'payment_date' => now()->toDateString(), 'method' => 'cash',
+    ]);
+    expect((float) $bill->fresh()->paid_amount)->toBe(40.0);
+    $paidProps = $this->get("/purchase/bills/{$bill->id}")->assertOk()->viewData('page')['props'];
+    expect($paidProps['canVoid'] ?? null)->toBeTrue('permission is unchanged; the template hides the button on paid_amount');
+
+    // And the service still refuses it, as the template predicts.
+    expect(fn () => app(\Modules\PURCHASE\Services\VendorBillService::class)->void($bill->fresh()))
+        ->toThrow(\DomainException::class, 'Paid bill cannot be voided');
 });

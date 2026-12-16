@@ -10,7 +10,7 @@ import { FileText } from 'lucide-vue-next';
 import StaticTable from '@core/Components/StaticTable.vue';
 import { confirmDialog } from '@core/Composables/useConfirm';
 import { computed, ref } from 'vue';
-const props = defineProps<{ receipt: GoodsReceipt; canManage: boolean; canPost: boolean; canVoid: boolean; canBill?: boolean; canReturn?: boolean }>();
+const props = defineProps<{ receipt: GoodsReceipt; canManage: boolean; canPost: boolean; canVoid: boolean; canBill?: boolean; canReturn?: boolean; hasActiveBill?: boolean }>();
 const page = usePage() as any;
 const flashError = computed(() => page.props.flash?.error);
 const posting = ref(false);
@@ -56,7 +56,9 @@ async function askDelete() {
             <Link v-if="canManage && receipt.status === 'draft'" :href="route('purchase.receipts.edit', receipt.id)"><Button variant="outline" size="sm">Edit</Button></Link>
             <Button v-if="canManage && receipt.status === 'draft'" size="sm" variant="ghost" class="text-destructive hover:text-destructive" title="Delete this draft GRN" @click="askDelete">Delete</Button>
             <Button v-if="receipt.status==='draft' && canPost" size="sm" :disabled="posting" @click="confirmReceipt">{{ posting ? 'Confirming…' : 'Confirm Receive — Stock IN' }}</Button>
-            <Button v-if="receipt.status==='posted' && canVoid" size="sm" variant="destructive" @click="voidReceipt">Void — Reverse Stock</Button>
+            <!-- A live bill already moved this GRN's accrual into AP; the service refuses the void then. -->
+            <Button v-if="receipt.status==='posted' && canVoid && !hasActiveBill" size="sm" variant="destructive" @click="voidReceipt">Void — Reverse Stock</Button>
+            <span v-else-if="receipt.status==='posted' && canVoid && hasActiveBill" class="text-xs text-muted-foreground self-center">Void the bill first to reverse this receipt</span>
             <Link v-if="receipt.status==='posted' && canBill" :href="route('purchase.bills.create', { receipt_id: receipt.id })"><Button size="sm" variant="outline">Create Bill</Button></Link>
             <Link v-if="receipt.status==='posted' && canReturn" :href="route('purchase.returns.create', { receipt_id: receipt.id })"><Button size="sm" variant="outline">Return</Button></Link>
           </div>

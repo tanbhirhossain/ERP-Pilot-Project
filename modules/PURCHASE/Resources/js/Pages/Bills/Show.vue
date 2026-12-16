@@ -54,7 +54,9 @@ async function voidPay(p: any){ const reason = await promptDialog({ title: `Void
             <a :href="route('core.documents.pdf', { type: 'bill', id: bill.id })" target="_blank"><Button variant="outline" size="sm">⬇ PDF</Button></a>
             <Button v-if="bill.status==='draft' && canPost" size="sm" @click="postBill">Post — AP</Button>
             <Button v-if="bill.status==='draft' && canManage" size="sm" variant="ghost" class="text-destructive hover:text-destructive" title="Delete this draft bill" @click="askDelete">Delete</Button>
-            <Button v-if="bill.status==='posted' && canVoid" size="sm" variant="destructive" @click="voidBill">Void — Reverse AP</Button>
+            <!-- VendorBillService::void refuses a bill that has cash against it, so never offer the button then. -->
+            <Button v-if="bill.status==='posted' && canVoid && Number(bill.paid_amount) <= 0.001" size="sm" variant="destructive" @click="voidBill">Void — Reverse AP</Button>
+            <span v-else-if="bill.status==='posted' && canVoid && Number(bill.paid_amount) > 0.001" class="text-xs text-muted-foreground self-center">Void the payments first to reverse this bill</span>
             <Link v-if="bill.status==='posted' && canReturn" :href="route('purchase.returns.create', { bill_id: bill.id })"><Button size="sm" variant="outline">Return / Debit Note</Button></Link>
           </div>
         </div>
