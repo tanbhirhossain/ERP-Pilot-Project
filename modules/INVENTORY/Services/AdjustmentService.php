@@ -13,6 +13,8 @@ use Modules\ACCOUNTS\Support\ChartOfAccounts;
 use Modules\INVENTORY\DTO\StockMoveData;
 use Modules\INVENTORY\Interfaces\AdjustmentRepositoryInterface;
 use Modules\INVENTORY\Models\Adjustment;
+use Modules\INVENTORY\Models\Product;
+use Modules\INVENTORY\Models\Stock;
 
 class AdjustmentService
 {
@@ -35,7 +37,34 @@ class AdjustmentService
 
     public function create(array $data): Adjustment
     {
+        // SQA-075's lesson, applied to adjustments: the form's Unit Cost is optional, and a
+        // blank one used to be stored as 0. A zero-cost increase raises the quantity with no
+        // value behind it -- GL 1200 never moves (post() skips a zero net value), so the
+        // subledger and the GL drift apart by the shelf value of the goods. Snapshot the
+        // shelf cost (avg cost, product cost as fallback) onto every blank line, exactly as
+        // transfers do.
+        $items = $data['items'] ?? [];
+        foreach ($items as &$it) {
+            if (! empty($it['product_id']) && ($it['unit_cost'] ?? null) === null) {
+                $it['unit_cost'] = $this->sourceUnitCost((int) $it['product_id'], $it['variant_id'] ?? null, (int) ($data['warehouse_id'] ?? 0));
+            }
+        }
+        unset($it);
+        $data['items'] = $items;
+
         return $this->repo->create($data);
+    }
+
+    private function sourceUnitCost(int $productId, mixed $variantId, int $warehouseId): float
+    {
+        $avg = Stock::where('product_id', $productId)
+            ->when($variantId, fn ($q) => $q->where('variant_id', $variantId), fn ($q) => $q->whereNull('variant_id'))
+            ->where('warehouse_id', $warehouseId)->value('avg_cost');
+        if ($avg !== null && (float) $avg > 0) {
+            return (float) $avg;
+        }
+
+        return (float) (Product::whereKey($productId)->value('cost_price') ?? 0);
     }
 
     public function update(Adjustment $a, array $data): Adjustment
