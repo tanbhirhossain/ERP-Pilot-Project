@@ -239,6 +239,45 @@ describe('TreeSidebar polish', () => {
         expect(depth(sidebarMenu)).toBeLessThanOrEqual(3);
     });
 
+    it('lights one payroll item, not the overview that prefixes it (SQA-019)', async () => {
+        // `/payroll` (Payroll Overview) is a prefix of `/payroll/adjustments`, so prefix matching lit
+        // both at once: on Salary Adjustments the sidebar showed two pink rows. The overview must
+        // step aside for the entry the URL really names — and still light up on `/payroll` itself.
+        //
+        // The suite's route mock flattens names to `/payroll/dashboard`, which never collides, so
+        // this test supplies the two real Ziggy paths the collision actually happens on.
+        const ziggy = (name: string) =>
+            ({ 'payroll.dashboard': '/payroll', 'payroll.adjustments.index': '/payroll/adjustments' })[name] ??
+            `/${name.replace(/\./g, '/')}`;
+        (window as unknown as { route: unknown }).route = ziggy;
+
+        const activeOn = async (url: string) => {
+            pageState.url = url;
+            const wrapper = mount(
+                {
+                    render() {
+                        return h(SidebarProvider, { class: 'core-shell' }, { default: () => [h(TreeSidebar), h(SidebarTrigger)] });
+                    },
+                },
+                { attachTo: document.body, global: { mocks: { $page: { props: { name: 'ERP Pilot' } }, route: ziggy } } },
+            );
+            await nextTick();
+            await nextTick();
+            await new Promise((r) => setTimeout(r, 0));
+            await nextTick();
+
+            const labels = wrapper.findAll('[data-active="true"]').map((el) => el.text().trim().split('\n')[0]);
+            wrapper.unmount();
+            return labels;
+        };
+
+        const adjustments = await activeOn('/payroll/adjustments');
+        expect(adjustments, 'Salary Adjustments is not marked active').toContain('Salary Adjustments');
+        expect(adjustments, 'Payroll Overview prefixes the adjustment screen and lit up too').not.toContain('Payroll Overview');
+
+        const overview = await activeOn('/payroll');
+        expect(overview, 'the overview page itself lost its highlight').toContain('Payroll Overview');
+    });
     it('keeps every label plain text — no emoji, no stray padding', () => {
         // Read from the config rather than the DOM, so a label hidden from this role is still judged.
         const labels: string[] = [];

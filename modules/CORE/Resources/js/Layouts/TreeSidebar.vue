@@ -164,12 +164,29 @@ function itemQuery(item: SidebarItem): string | null {
     if (!item.route || !item.routeParams) return null;
     try { const url = (route as any)(item.route, item.routeParams); return new URL(url, window.location.origin).search; } catch { return null; }
 }
+/**
+ * Is some other, deeper menu entry the page the URL actually names?
+ *
+ * `/payroll` (Payroll Overview) is a prefix of every payroll screen, and prefix matching alone lit
+ * both it and Salary Adjustments when you were on `/payroll/adjustments` (SQA-019). An item whose
+ * path merely contains the URL's prefix must step aside for the entry the URL really points at.
+ */
+function hasDeeperMatch(path: string, urlPath: string): boolean {
+    const walk = (items: SidebarItem[]): boolean =>
+        items.some((item) => {
+            const p = itemPath(item);
+            if (p !== null && p !== path && p.length > path.length && (urlPath === p || urlPath.startsWith(p + '/'))) return true;
+            return item.children ? walk(item.children) : false;
+        });
+    return walk(visibleMenu.value);
+}
 function isActive(item: SidebarItem): boolean {
     const path = itemPath(item); if (path === null) return false;
     const url = page.url; const urlPath = url.split('?')[0]; const urlQuery = url.includes('?') ? '?' + url.split('?')[1] : '';
     // The dashboard is /core, not the parent of every /core/* screen.
     if (item.route === 'core.dashboard' && urlPath !== path) return false;
     if (urlPath !== path && !urlPath.startsWith(path + '/')) return false;
+    if (urlPath !== path && hasDeeperMatch(path, urlPath)) return false;
     const q = itemQuery(item);
     if (q) { try { const qp = new URLSearchParams(q); const up = new URLSearchParams(urlQuery); for (const [k,v] of qp.entries()) if (up.get(k) !== v) return false; } catch {} return true; }
     if (urlQuery && path === urlPath) {
