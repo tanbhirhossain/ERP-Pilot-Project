@@ -12,6 +12,7 @@ interface Chain { key: string; name: string; is_active: boolean; steps: ChainSte
 
 const props = defineProps<{
   chains: Chain[];
+  availableChains: { key: string; name: string }[];
   stageKeys: string[];
   resolvers: string[];
   roleOptions: string[];
@@ -72,6 +73,61 @@ function onResolver(e: Editor, i: number): void {
 }
 
 const holders = (role: string | null): number => (role ? (props.roleHolders[role] ?? 0) : 0);
+const firstCreateStage = (): ChainStep => ({
+  stage_key: props.stageKeys[0] ?? '',
+  stage_label: '',
+  resolver: props.resolvers[0] ?? 'supervisor',
+  role_name: null,
+});
+const createForm = useForm<{ key: string; name: string; steps: ChainStep[] }>({
+  key: props.availableChains[0]?.key ?? '',
+  name: props.availableChains[0]?.name ?? '',
+  steps: [firstCreateStage()],
+});
+
+function selectNewChain(key: string): void {
+  const definition = props.availableChains.find((c) => c.key === key);
+  if (!definition) return;
+  createForm.key = definition.key;
+  createForm.name = definition.name;
+}
+
+function addCreateStage(): void {
+  if (createForm.steps.length >= 10) return;
+  createForm.steps.push({
+    stage_key: props.stageKeys.find((key) => key !== 'supervisor') ?? props.stageKeys[0] ?? '',
+    stage_label: '',
+    resolver: 'role',
+    role_name: props.roleOptions[0] ?? null,
+  });
+}
+
+function removeCreateStage(i: number): void {
+  if (createForm.steps.length <= 1) return;
+  createForm.steps.splice(i, 1);
+}
+
+function moveCreateStage(i: number, d: number): void {
+  const j = i + d;
+  if (j < 0 || j >= createForm.steps.length) return;
+  const current = createForm.steps[i];
+  createForm.steps[i] = createForm.steps[j];
+  createForm.steps[j] = current;
+}
+
+function createChain(): void {
+  createForm.post(route('hrm.approval-chains.store'), {
+    preserveScroll: true,
+    onSuccess: () => {
+      const next = props.availableChains[0];
+      if (!next) return;
+      createForm.key = next.key;
+      createForm.name = next.name;
+      createForm.steps = [firstCreateStage()];
+      createForm.clearErrors();
+    },
+  });
+}
 
 const selectCls = 'flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
 </script>
@@ -90,6 +146,64 @@ const selectCls = 'flex h-9 w-full rounded-md border border-input bg-background 
           <span class="px-3 py-1.5 rounded-full bg-muted font-medium">OT/ED pending: {{ pending.overtime ?? 0 }}</span>
         </div>
       </div>
+
+      <section v-if="canManage && availableChains.length" class="bg-card border rounded-xl p-4 space-y-4">
+        <div>
+          <h2 class="font-semibold">Create an approval chain</h2>
+          <p class="text-sm text-muted-foreground">Only supported HR workflows can be created. Configure at least one stage before saving.</p>
+        </div>
+        <div class="grid gap-3 md:grid-cols-2">
+          <div class="space-y-1">
+            <Label>Workflow</Label>
+            <select v-model="createForm.key" :class="selectCls" @change="selectNewChain(createForm.key)">
+              <option v-for="c in availableChains" :key="c.key" :value="c.key">{{ c.name }}</option>
+            </select>
+          </div>
+          <div class="space-y-1">
+            <Label>Chain name *</Label>
+            <Input v-model="createForm.name" placeholder="e.g. Leave" />
+          </div>
+        </div>
+        <div v-for="(s, i) in createForm.steps" :key="i" class="grid gap-3 md:grid-cols-[1fr_1fr_1fr_1fr_auto] items-end border-t pt-3">
+          <div class="space-y-1">
+            <Label>Stage label *</Label>
+            <Input v-model="s.stage_label" placeholder="e.g. HR and Admin" />
+          </div>
+          <div class="space-y-1">
+            <Label>Stage key</Label>
+            <select v-model="s.stage_key" :class="selectCls">
+              <option v-for="k in stageKeys" :key="k" :value="k">{{ k }}</option>
+            </select>
+          </div>
+          <div class="space-y-1">
+            <Label>Decided by</Label>
+            <select v-model="s.resolver" :class="selectCls" @change="s.role_name = s.resolver === 'supervisor' ? null : (s.role_name ?? roleOptions[0] ?? null)">
+              <option v-for="r in resolvers" :key="r" :value="r">{{ r === 'supervisor' ? "Applicant's supervisor" : 'Role holders' }}</option>
+            </select>
+          </div>
+          <div class="space-y-1">
+            <Label>Role {{ s.resolver === 'role' ? '*' : '' }}</Label>
+            <select v-model="s.role_name" :disabled="s.resolver !== 'role'" :class="selectCls">
+              <option :value="null">—</option>
+              <option v-for="r in roleOptions" :key="r" :value="r">{{ r }} ({{ holders(r) }})</option>
+            </select>
+            <p v-if="s.resolver === 'role' && holders(s.role_name) === 0" class="text-xs text-amber-600">Nobody holds this role — unresolved stages fall back to the desk.</p>
+          </div>
+          <div class="flex gap-1">
+            <Button variant="outline" size="icon" :disabled="i === 0" title="Move stage up" @click="moveCreateStage(i, -1)"><ArrowUp class="size-4" /></Button>
+            <Button variant="outline" size="icon" :disabled="i === createForm.steps.length - 1" title="Move stage down" @click="moveCreateStage(i, 1)"><ArrowDown class="size-4" /></Button>
+            <Button variant="outline" size="icon" :disabled="createForm.steps.length <= 1" title="Remove stage" @click="removeCreateStage(i)"><Trash2 class="size-4 text-destructive" /></Button>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+          <Button variant="outline" size="sm" :disabled="createForm.steps.length >= 10" @click="addCreateStage"><Plus class="size-4 mr-1" /> Add stage (max 10)</Button>
+          <span class="text-xs text-muted-foreground">{{ createForm.steps.length }} stage(s)</span>
+        </div>
+        <div v-if="Object.keys(createForm.errors).length" class="text-sm text-destructive space-y-1">
+          <p v-for="(message, key) in createForm.errors" :key="key">{{ message }}</p>
+        </div>
+        <Button :disabled="createForm.processing || !createForm.name.trim()" @click="createChain">{{ createForm.processing ? 'Creating…' : 'Create chain' }}</Button>
+      </section>
 
       <div v-for="e in editors" :key="e.key" class="bg-card border rounded-xl overflow-hidden">
         <div class="p-4 border-b flex items-center justify-between flex-wrap gap-2">

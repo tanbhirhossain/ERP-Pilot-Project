@@ -5,12 +5,15 @@ namespace Modules\HRM\Http\Controllers;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Modules\CORE\Models\Role;
 use Modules\CORE\Models\User;
 use Modules\HRM\Database\Seeders\ApprovalChainSeeder;
 use Modules\HRM\Interfaces\Approval\ApprovalChainRepositoryInterface;
+use Modules\HRM\Models\Approval\ApprovalChain;
 use Modules\HRM\Models\Leave\LeaveRequest;
 use Modules\HRM\Models\Roster\RosterOvertime;
 use Modules\HRM\Support\Approval\ChainStepValidator;
@@ -49,6 +52,12 @@ class ApprovalChainController extends Controller
             ])->all(),
         ])->values()->all();
 
+        $existingKeys = array_column($chains, 'key');
+        $availableChains = array_values(array_filter(
+            $this->supportedChains(),
+            fn (array $chain): bool => ! in_array($chain['key'], $existingKeys, true),
+        ));
+
         $roles = Role::orderBy('name')->pluck('name')->all();
         $holders = [];
 
@@ -58,6 +67,7 @@ class ApprovalChainController extends Controller
 
         return Inertia::render('HRM::ApprovalChains/Index', [
             'chains' => $chains,
+            'availableChains' => $availableChains,
             'stageKeys' => $this->chains->stageKeys(),
             'resolvers' => $this->chains->resolvers(),
             'roleOptions' => $roles,
@@ -68,6 +78,46 @@ class ApprovalChainController extends Controller
             ],
             'canManage' => (bool) auth()->user()?->can(ApprovalChainSeeder::PERM_MANAGE),
         ]);
+    }
+
+    /**
+     * Supported leave/overtime workflows can be created by an authorized HR
+     * approver. Unsupported keys and duplicate keys are rejected server-side.
+     */
+    public function store(Request $request): RedirectResponse
+    {
+        abort_unless(auth()->user()?->can(ApprovalChainSeeder::PERM_MANAGE), 403);
+
+        $rules = ChainStepValidator::rules($this->chains);
+        $rules['key'] = ['required', 'string', 'max:40', 'regex:/^[a-z][a-z0-9_.-]*$/', Rule::in(array_column($this->supportedChains(), 'key')), 'unique:approval_chains,key'];
+        $rules['name'] = ['required', 'string', 'max:120'];
+        $data = $request->validate($rules);
+
+        if ($refusal = ChainStepValidator::checkSteps($data['steps'])) {
+            return back()->withErrors(['steps' => $refusal]);
+        }
+
+        $definition = collect($this->supportedChains())->firstWhere('key', $data['key']);
+
+        DB::transaction(function () use ($data, $definition): void {
+            $chain = ApprovalChain::create([
+                'key' => $definition['key'],
+                'name' => $data['name'],
+                'is_active' => true,
+            ]);
+            $this->chains->replaceSteps($chain, $data['steps'], null, null);
+        });
+
+        return to_route('hrm.approval-chains.index')->with('success', "The {$data['name']} chain was created with ".count($data['steps']).' stage(s).');
+    }
+
+    /** Explicit allow-list: never let the UI create arbitrary approval engines. */
+    private function supportedChains(): array
+    {
+        return [
+            ['key' => 'leave', 'name' => 'Leave'],
+            ['key' => 'overtime', 'name' => 'Overtime / Extra Duty'],
+        ];
     }
 
     public function update(Request $request, string $key): RedirectResponse

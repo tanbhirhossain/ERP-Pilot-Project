@@ -154,6 +154,7 @@ Route::middleware(['web', 'auth'])->prefix('hrm')->name('hrm.')->group(function 
     Route::get('leaves/reports', [LeaveRequestController::class, 'reports'])->middleware(PermissionMiddleware::class.':hrm.leaves.view')->name('leaves.reports');
     Route::get('leaves/approvals', [LeaveRequestController::class, 'approvals'])->name('leaves.approvals');
     Route::get('approval-chains', [ApprovalChainController::class, 'index'])->name('approval-chains.index');
+    Route::post('approval-chains', [ApprovalChainController::class, 'store'])->middleware(PermissionMiddleware::class.':hrm.approval-chains.manage')->name('approval-chains.store');
     Route::put('approval-chains/{key}', [ApprovalChainController::class, 'update'])->middleware(PermissionMiddleware::class.':hrm.approval-chains.manage')->name('approval-chains.update');
     Route::get('leaves', [LeaveRequestController::class, 'index'])->middleware(PermissionMiddleware::class.':hrm.leaves.view')->name('leaves.index');
     Route::get('leaves/create', [LeaveRequestController::class, 'create'])->middleware(PermissionMiddleware::class.':hrm.leaves.view')->name('leaves.create');
