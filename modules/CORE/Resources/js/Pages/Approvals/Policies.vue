@@ -33,6 +33,7 @@ const TYPE_LABEL: Record<string, string> = {
     purchase_order: 'Purchase Order',
     vendor_bill: 'Vendor Bill',
     sales_invoice: 'Sales Invoice',
+    purchase_requisition: 'Purchase Requisition',
 };
 
 const creating = ref(false);
