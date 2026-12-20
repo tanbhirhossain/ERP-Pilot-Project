@@ -59,7 +59,19 @@ class UserRepository implements UserRepositoryInterface
     public function create(array $data, array $roleIds = []): User
     {
         return DB::transaction(function () use ($data, $roleIds): User {
+            $verifiedAt = $data['email_verified_at'] ?? null;
+            unset($data['email_verified_at']);
+
             $user = User::query()->create($data);
+
+            // `email_verified_at` is deliberately not fillable (no request may
+            // set it), but the admin Users screen has always offered a
+            // "Email verified" checkbox. Write it explicitly, like the
+            // provisioning and SSO paths do with forceFill, so the checkbox
+            // stops being a silent no-op.
+            if ($verifiedAt !== null) {
+                $user->forceFill(['email_verified_at' => $verifiedAt])->save();
+            }
 
             if ($roleIds !== []) {
                 $user->roles()->sync($roleIds);
@@ -72,7 +84,16 @@ class UserRepository implements UserRepositoryInterface
     public function update(User $user, array $data, array $roleIds): User
     {
         return DB::transaction(function () use ($user, $data, $roleIds): User {
+            $hasVerified = array_key_exists('email_verified_at', $data);
+            $verifiedAt = $data['email_verified_at'] ?? null;
+            unset($data['email_verified_at']);
+
             $user->fill($data);
+
+            if ($hasVerified) {
+                $user->forceFill(['email_verified_at' => $verifiedAt]);
+            }
+
             $user->save();
             $user->roles()->sync($roleIds);
 
@@ -129,5 +150,21 @@ class UserRepository implements UserRepositoryInterface
                 ? $query->whereNotNull('email_verified_at')
                 : $query->whereNull('email_verified_at'),
         ];
+    }
+    public function find(int|string $id): ?User
+    {
+        return User::find($id);
+    }
+    public function findByEmail(string $email): ?User
+    {
+        return User::where('email', $email)->first();
+    }
+    public function allIds(): array
+    {
+        return User::pluck('id')->all();
+    }
+    public function findMany(array $ids): Collection
+    {
+        return User::whereIn('id', $ids)->get();
     }
 }

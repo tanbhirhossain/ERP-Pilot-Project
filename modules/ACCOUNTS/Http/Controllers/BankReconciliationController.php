@@ -5,6 +5,7 @@ namespace Modules\ACCOUNTS\Http\Controllers;
 use App\Http\Controllers\Controller;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -30,51 +31,57 @@ class BankReconciliationController extends Controller
     public function import(Request $r)
     {
         $r->validate(['bank_id' => 'required|exists:acc_banks,id', 'file' => 'required|file|mimes:csv,txt|max:2048']);
-        $bank = Bank::findOrFail($r->input('bank_id'));
         $path = $r->file('file')->getRealPath();
         $batch = 'IMP-'.now()->format('YmdHis').'-'.Str::random(4);
-        $count = 0;
-        if (($h = fopen($path, 'r')) !== false) {
-            $header = fgetcsv($h);
-            $header = array_map(fn ($v) => strtolower(trim($v)), $header ?? []);
-            // expected: date, description, reference, amount, balance (flexible)
-            while (($row = fgetcsv($h)) !== false) {
-                if (count($row) < 2) {
-                    continue;
-                }
-                $row = array_combine($header, array_pad($row, count($header), null)) ?? [];
-                // fallback positional: 0=date,1=desc,2=ref,3=amount,4=balance
-                $date = $row['date'] ?? $row['txn_date'] ?? $row[0] ?? null;
-                $desc = $row['description'] ?? $row['desc'] ?? $row['narration'] ?? $row[1] ?? null;
-                $ref = $row['reference_no'] ?? $row['reference'] ?? $row['ref'] ?? $row[2] ?? null;
-                $amount = $row['amount'] ?? $row['debit'] ?? $row[3] ?? null;
-                // handle credit/debit split columns
-                if (isset($row['credit']) && isset($row['debit'])) {
-                    $amount = ((float) ($row['credit'] ?? 0)) - ((float) ($row['debit'] ?? 0));
-                    if (abs($amount) < 0.005) {
-                        $amount = $row['amount'] ?? 0;
+        $count = DB::transaction(function () use ($r, $path, $batch): int {
+            // Match BankRepository's lock: a concurrently deleted bank is no longer
+            // selectable and an import in progress prevents its soft deletion.
+            $bank = Bank::query()->lockForUpdate()->findOrFail($r->input('bank_id'));
+            $count = 0;
+            if (($h = fopen($path, 'r')) !== false) {
+                $header = fgetcsv($h);
+                $header = array_map(fn ($v) => strtolower(trim($v)), $header ?? []);
+                // expected: date, description, reference, amount, balance (flexible)
+                while (($row = fgetcsv($h)) !== false) {
+                    if (count($row) < 2) {
+                        continue;
                     }
-                } elseif (isset($row['withdrawal']) || isset($row['deposit'])) {
-                    $amount = ((float) ($row['deposit'] ?? 0)) - ((float) ($row['withdrawal'] ?? 0));
+                    $row = array_combine($header, array_pad($row, count($header), null)) ?? [];
+                    // fallback positional: 0=date,1=desc,2=ref,3=amount,4=balance
+                    $date = $row['date'] ?? $row['txn_date'] ?? $row[0] ?? null;
+                    $desc = $row['description'] ?? $row['desc'] ?? $row['narration'] ?? $row[1] ?? null;
+                    $ref = $row['reference_no'] ?? $row['reference'] ?? $row['ref'] ?? $row[2] ?? null;
+                    $amount = $row['amount'] ?? $row['debit'] ?? $row[3] ?? null;
+                    // handle credit/debit split columns
+                    if (isset($row['credit']) && isset($row['debit'])) {
+                        $amount = ((float) ($row['credit'] ?? 0)) - ((float) ($row['debit'] ?? 0));
+                        if (abs($amount) < 0.005) {
+                            $amount = $row['amount'] ?? 0;
+                        }
+                    } elseif (isset($row['withdrawal']) || isset($row['deposit'])) {
+                        $amount = ((float) ($row['deposit'] ?? 0)) - ((float) ($row['withdrawal'] ?? 0));
+                    }
+                    $balance = $row['balance'] ?? $row[4] ?? null;
+                    if (! $date) {
+                        continue;
+                    }
+                    try {
+                        $d = Carbon::parse(trim($date))->format('Y-m-d');
+                    } catch (\Throwable $e) {
+                        continue;
+                    }
+                    $amt = (float) preg_replace('/[^0-9\-\.]/', '', (string) $amount);
+                    if (abs($amt) < 0.005 && trim((string) $desc) === '') {
+                        continue;
+                    }
+                    BankStatement::create(['bank_id' => $bank->id, 'txn_date' => $d, 'description' => trim((string) $desc), 'reference_no' => trim((string) $ref), 'amount' => $amt, 'balance' => $balance !== null ? (float) preg_replace('/[^0-9\-\.]/', '', (string) $balance) : null, 'import_batch' => $batch]);
+                    $count++;
                 }
-                $balance = $row['balance'] ?? $row[4] ?? null;
-                if (! $date) {
-                    continue;
-                }
-                try {
-                    $d = Carbon::parse(trim($date))->format('Y-m-d');
-                } catch (\Throwable $e) {
-                    continue;
-                }
-                $amt = (float) preg_replace('/[^0-9\-\.]/', '', (string) $amount);
-                if (abs($amt) < 0.005 && trim((string) $desc) === '') {
-                    continue;
-                }
-                BankStatement::create(['bank_id' => $bank->id, 'txn_date' => $d, 'description' => trim((string) $desc), 'reference_no' => trim((string) $ref), 'amount' => $amt, 'balance' => $balance !== null ? (float) preg_replace('/[^0-9\-\.]/', '', (string) $balance) : null, 'import_batch' => $batch]);
-                $count++;
+                fclose($h);
             }
-            fclose($h);
-        }
+
+            return $count;
+        });
 
         return back()->with('success', "Imported {$count} statement lines (batch {$batch}).");
     }

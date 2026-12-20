@@ -5,6 +5,7 @@ namespace Modules\ACCOUNTS\Repositories;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Modules\ACCOUNTS\Interfaces\BankRepositoryInterface;
 use Modules\ACCOUNTS\Models\Bank;
 use Modules\CORE\Repositories\Concerns\BuildsDatatableQueries;
@@ -65,9 +66,18 @@ class BankRepository implements BankRepositoryInterface
 
     public function delete(Bank $bank): void
     {
-        if ($bank->transactions()->exists()) {
-            throw new \DomainException('Cannot delete bank with transactions. Deactivate instead.');
-        } $bank->delete();
+        DB::transaction(function () use ($bank): void {
+            // Serialize with statement imports so an import cannot land between the
+            // existence check and the bank's soft deletion.
+            $locked = Bank::query()->lockForUpdate()->findOrFail($bank->id);
+            if ($locked->transactions()->exists()) {
+                throw new \DomainException('Cannot delete bank with transactions. Deactivate instead.');
+            }
+            if ($locked->statements()->exists()) {
+                throw new \DomainException('Cannot delete bank with imported statements. Deactivate instead.');
+            }
+            $locked->delete();
+        });
     }
 
     private function baseQuery(): Builder

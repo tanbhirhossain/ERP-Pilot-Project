@@ -34,15 +34,20 @@ class ProductRepository implements ProductRepositoryInterface
         return $q;
     }
 
-    public function options(?string $search = null, int $limit = 25): Collection
+    public function options(?string $search = null, int $limit = 25, ?string $type = null, ?string $excludeType = null): Collection
     {
         return Product::query()->active()
+            // The two bill pages each shop their own catalogue: the asset page sees only asset
+            // products, the inventory page sees everything else. A mistyped filter fails closed
+            // to the full list — an empty picker would read as "no products exist".
+            ->when($type && in_array($type, ['stockable', 'consumable', 'service', 'bundle', 'asset'], true), fn (Builder $q) => $q->where('type', $type))
+            ->when($excludeType && in_array($excludeType, ['stockable', 'consumable', 'service', 'bundle', 'asset'], true), fn (Builder $q) => $q->where('type', '!=', $excludeType))
             ->when($search, function (Builder $q, string $term): void {
                 $needle = '%'.addcslashes($term, '%_').'%';
                 $q->where(fn (Builder $g) => $g->where('name', 'like', $needle)->orWhere('sku', 'like', $needle)->orWhere('barcode', 'like', $needle));
             })
             ->orderBy('name')->limit($limit)
-            ->get(['id', 'name', 'sku', 'barcode', 'selling_price', 'cost_price', 'vat_rate'])
+            ->get(['id', 'name', 'sku', 'barcode', 'type', 'selling_price', 'cost_price', 'vat_rate'])
             ->map(fn (Product $p) => [
                 'value' => $p->id,
                 // The label used to repeat the SKU that the description already
@@ -56,6 +61,9 @@ class ProductRepository implements ProductRepositoryInterface
                 'barcode' => $p->barcode,
                 'price' => $p->selling_price,
                 'vat_rate' => $p->vat_rate ?? 0,
+                // The bill form auto-marks an asset line when an asset product is picked;
+                // without the type in the payload it would be guessing from the name.
+                'type' => $p->type,
             ])->values();
     }
 
@@ -107,7 +115,33 @@ class ProductRepository implements ProductRepositoryInterface
         if ($product->moves()->exists()) {
             throw new \DomainException('Cannot delete product with stock movement history. Set status to discontinued instead.');
         }
-        $product->delete();
+        // SQA-074 — variants/suppliers are wholly-owned children with globally-unique SKUs,
+        // but the FK cascadeOnDelete only fires on hard delete: a soft-deleted product left
+        // live orphans squatting their SKUs forever. Delete them with the product (there is
+        // no product restore path, so nothing restorable is lost). Variants still referenced
+        // anywhere (e.g. a draft transfer/adjustment/count) block the delete instead.
+        DB::transaction(function () use ($product): void {
+            $variantIds = $product->variants()->pluck('id');
+            if ($variantIds->isNotEmpty()) {
+                $refTables = [
+                    'inventory_stocks' => 'a stock record',
+                    'inventory_stock_moves' => 'a stock move',
+                    'inventory_transfer_items' => 'a transfer',
+                    'inventory_adjustment_items' => 'an adjustment',
+                    'inventory_count_items' => 'a stock count',
+                    'inventory_serials' => 'a serial record',
+                    'inventory_fifo_layers' => 'a FIFO layer',
+                ];
+                foreach ($refTables as $table => $label) {
+                    if (DB::table($table)->whereIn('variant_id', $variantIds)->exists()) {
+                        throw new \DomainException("Cannot delete product: one of its variants is used by {$label}. Remove it there first.");
+                    }
+                }
+                $product->variants()->delete();
+            }
+            $product->suppliers()->delete();
+            $product->delete();
+        });
     }
 
     private function baseQuery(): Builder

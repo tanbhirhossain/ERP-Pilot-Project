@@ -56,7 +56,7 @@ const awardedTo = computed(() => {
     const awards = rfq.value.awards ?? [];
     const names = [...new Set(awards.map((a: any) => a.quote?.vendor?.name).filter(Boolean))];
 
-    if (names.length === 0) return awarded ? 'see awards' : 'not yet';
+    if (names.length === 0) return awarded.value ? 'see awards' : 'not yet';
     if (names.length === 1) return names[0];
 
     return `${names.length} vendors — split by line (see Awarded)`;
@@ -88,6 +88,7 @@ const quoteForm = useForm({
 });
 
 function openQuote(vendorId?: number) {
+    quoteForm.reset();
     quoteForm.items = {};
     for (const l of lines.value) {
         quoteForm.items[String(l.id)] = '';
@@ -107,7 +108,7 @@ const quoteTotal = computed(() =>
 
             return sum + Math.round((Number(l.qty) || 0) * 100) * price;
         }, 0),
-    ) / 10000,
+    ) / 100, // E2E BUG-011: sums above are already poisha — /10000 read 100x low
 );
 
 /** Vendors with an answer on this round already — `recordQuote` replaces one whole, so say so first. */
@@ -126,6 +127,7 @@ function saveQuote() {
         preserveScroll: true,
         onSuccess: () => {
             quoting.value = false;
+            quoteForm.reset();
         },
     });
 }
@@ -166,7 +168,7 @@ const chosenTotal = computed(() =>
 
             return sum + Math.round(Number(cell?.total ?? 0) * 100);
         }, 0),
-    ) / 10000,
+    ) / 100, // E2E BUG-011: sums above are already poisha — /10000 read 100x low
 );
 
 const vendorsChosen = computed(() => new Set(chosen.value.map((p) => p.quote_id)));
@@ -200,6 +202,16 @@ function cellFor(line: any, quoteId: number) {
 }
 
 const draft = computed(() => rfq.value.status === 'draft');
+
+// SQA-051 — delete the draft round itself (cancel only marks it). Gated on no-quotes;
+// the service re-checks both guards.
+async function destroyRound() {
+    if (! (await confirmDialog({ title: `Delete ${rfq.value.rfq_no}?`, description: 'The draft round and its lines are removed. This cannot be undone.', confirmLabel: 'Delete', danger: true }))) {
+        return;
+    }
+
+    router.delete(route('purchase.rfqs.destroy', rfq.value.id));
+}
 </script>
 
 <template>
@@ -257,12 +269,15 @@ const draft = computed(() => rfq.value.status === 'draft');
                         <Button v-if="draft" size="sm" @click="act('send', 'Send this round?', 'Vendors can be quoted against from now; the lines stop being editable.')">
                             <Send class="size-4" /> Send
                         </Button>
-                        <Link v-if="draft" :href="route('purchase.rfqs.index')"><span class="inline-flex h-9 items-center rounded-md border border-input px-3 text-sm font-medium hover:bg-accent">Edit lines</span></Link>
+                        <Link v-if="draft" :href="route('purchase.rfqs.edit', rfq.id)"><span class="inline-flex h-9 items-center rounded-md border border-input px-3 text-sm font-medium hover:bg-accent">Edit lines</span></Link>
                         <Button v-if="rfq.status === 'sent' && !awarded" size="sm" variant="outline" @click="act('close', 'Close this round?', 'No further answers will be taken. Award first if you have a winner.')">
                             <Lock class="size-4" /> Close
                         </Button>
                         <Button v-if="['draft', 'sent'].includes(rfq.status)" size="sm" variant="ghost" class="text-muted-foreground" @click="act('cancel', 'Cancel this round?', 'It stays on file, marked cancelled.')">
                             <X class="size-4" /> Cancel
+                        </Button>
+                        <Button v-if="canManage && draft && quotes.length === 0" size="sm" variant="ghost" class="text-destructive hover:text-destructive" title="Delete this draft round" @click="destroyRound">
+                            <Trash2 class="size-4" /> Delete
                         </Button>
                     </div>
                 </div>
@@ -311,7 +326,7 @@ const draft = computed(() => rfq.value.status === 'draft');
                         <td class="text-right">
                             <div v-if="canManage && rfq.status === 'sent' && !awarded" class="flex justify-end gap-1">
                                 <Button size="sm" variant="ghost" class="h-7 px-2" @click="openQuote(q.vendor_id)">Update</Button>
-                                <Button size="sm" variant="ghost" class="h-7 px-2 text-muted-foreground hover:text-destructive" @click="withdraw(q)">
+                                <Button size="sm" variant="ghost" class="h-7 px-2 text-muted-foreground hover:text-destructive" title="Withdraw" @click="withdraw(q)">
                                     <Trash2 class="size-3.5" />
                                 </Button>
                             </div>
@@ -460,8 +475,8 @@ const draft = computed(() => rfq.value.status === 'draft');
                     <span class="font-mono text-xs">{{ a.quote?.vendor?.name ?? 'vendor #' + a.quote_id }}</span>
                     <span>{{ a.description ?? 'line #' + a.rfq_line_id }}</span>
                     <span class="font-mono text-xs">{{ Number(a.qty) }} × {{ formatCurrency(Number(a.unit_price)) }}</span>
-                    <Link v-if="a.purchase_order_id" :href="route('purchase.orders.show', a.purchase_order_id)" class="text-primary hover:underline">
-                        PO #{{ a.purchase_order_id }}
+                    <Link v-if="a.order_id" :href="route('purchase.orders.show', a.order_id)" class="text-primary hover:underline">
+                        PO #{{ a.order_id }}
                     </Link>
                 </li>
             </ul>

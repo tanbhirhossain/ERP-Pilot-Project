@@ -3,13 +3,13 @@
 namespace Modules\PAYROLL\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Modules\CORE\Support\PaginatedResource;
-use Modules\HRM\Models\Employee\Employee;
 use Modules\PAYROLL\Interfaces\HRM\EmployeePayrollDataProviderInterface;
 use Modules\PAYROLL\Models\SalaryIncrement;
 use Modules\PAYROLL\Services\SalaryIncrementService;
@@ -27,19 +27,43 @@ final class SalaryIncrementController extends Controller
             $search = null;
         }
 
+        // SQA-OBS-INCREMENTS: the register had no sortable column at all. The whitelist lives in
+        // SalaryIncrementService::SORTABLE; an unknown key degrades to the default order (SQA-036).
+        $sort = $request->input('sort');
+        $sort = is_string($sort) && in_array($sort, SalaryIncrementService::SORTABLE, true) ? $sort : null;
+        $dir = strtolower((string) $request->input('dir', 'desc')) === 'asc' ? 'asc' : 'desc';
+
         return Inertia::render('PAYROLL::Increments/Index', [
             'canApprove' => $request->user()?->can('payroll.increments.approve') ?? false,
             'increments' => PaginatedResource::from(
-                $increments->paginate($request->integer('per_page', 25), $search, $status)
+                $increments->paginate($request->integer('per_page', 25), $search, $status, $sort, $dir)
                     ->through(fn (SalaryIncrement $row) => $row->toArray()),
             ),
         ]);
     }
 
-    public function create(EmployeePayrollDataProviderInterface $employees): Response
+    public function create(EmployeePayrollDataProviderInterface $employees, SalaryIncrementService $increments): Response
     {
+        // SQA-OBS-INCREMENTS: "All active employees" was one click with no idea how many people
+        // that is. The number comes from the same resolver the store action uses, so the warning
+        // and the write can never disagree. The screen re-asks through eligibleCount() whenever
+        // the effective date changes, because the eligible set is decided by that date.
         return Inertia::render('PAYROLL::Increments/Create', [
             'employeeOptions' => $employees->employeeOptions(null, 200),
+            'allScopeCount' => count($increments->eligibleEmployeeIds('all', ['effective_date' => now()->toDateString()])),
+        ]);
+    }
+
+    /** How many employees an "all" increment would target on a given effective date. */
+    public function eligibleCount(Request $request, SalaryIncrementService $increments): JsonResponse
+    {
+        $effectiveDate = $request->input('effective_date');
+        $effectiveDate = is_string($effectiveDate) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $effectiveDate)
+            ? $effectiveDate
+            : now()->toDateString();
+
+        return response()->json([
+            'count' => count($increments->eligibleEmployeeIds('all', ['effective_date' => $effectiveDate])),
         ]);
     }
 
@@ -47,8 +71,8 @@ final class SalaryIncrementController extends Controller
     {
         $data = $request->validate([
             'scope' => ['required', 'in:single,selected,all'],
-            'employee_id' => ['required_if:scope,single', 'nullable', 'exists:employees,employee_id'],
-            'employee_ids' => ['required_if:scope,selected', 'array', 'min:1', 'max:2000'],
+            'employee_id' => ['exclude_unless:scope,single', 'required_if:scope,single', 'exists:employees,employee_id'],
+            'employee_ids' => ['exclude_unless:scope,selected', 'required_if:scope,selected', 'array', 'min:1', 'max:2000'],
             'employee_ids.*' => ['required', 'distinct', 'exists:employees,employee_id'],
             'increment_type' => ['required', 'in:fixed,percentage'],
             'increment_value' => ['required', 'numeric', 'gt:0', 'max:9999999999.99'],
@@ -60,18 +84,7 @@ final class SalaryIncrementController extends Controller
             throw ValidationException::withMessages(['increment_value' => 'Percentage increases cannot exceed 1,000%.']);
         }
 
-        $employeeIds = match ($data['scope']) {
-            'single' => [$data['employee_id']],
-            'selected' => $data['employee_ids'],
-            // "Everyone" on an increment run means everyone who will still be employed on the
-            // effective date. `Status = Resigned` is written when a resignation is *agreed*, which can
-            // be months before the last day, so the label alone would skip people still on the roster;
-            // the effective date decides. A manual `Inactive`/`Suspended` still opts a person out.
-            default => Employee::query()
-                ->whereIn('status', ['Active', 'On Leave', 'Resigned'])
-                ->whereDoesntHave('resignations', fn ($q) => $q->where('status', 'Approved')->whereDate('last_working_date', '<=', $data['effective_date']))
-                ->orderBy('employee_id')->pluck('employee_id')->all(),
-        };
+        $employeeIds = $increments->eligibleEmployeeIds($data['scope'], $data);
         if (! $employeeIds) {
             return back()->with('error', 'No payroll-eligible employees were found for this increment.');
         }

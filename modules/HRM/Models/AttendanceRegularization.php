@@ -19,7 +19,10 @@ class AttendanceRegularization extends Model
 
     protected $guarded = [];
 
-    protected $casts = ['duty_date' => 'date', 'requested_in_time' => 'datetime:H:i', 'requested_out_time' => 'datetime:H:i', 'reviewed_at' => 'datetime'];
+    // E2E BUG-006: a plain 'date' cast serialises to UTC ISO (2026-12-01 00:00 Dhaka becomes
+    // 2026-11-30T18:00Z), so every `.slice(0,10)`/naive render showed the previous day. The duty
+    // date is a calendar day, not an instant — serialise it as one.
+    protected $casts = ['duty_date' => 'date:Y-m-d', 'requested_in_time' => 'datetime:H:i', 'requested_out_time' => 'datetime:H:i', 'reviewed_at' => 'datetime'];
 
     /**
      * The kinds of correction a day can be asked for.

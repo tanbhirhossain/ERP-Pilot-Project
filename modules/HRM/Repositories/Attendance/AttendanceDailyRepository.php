@@ -5,6 +5,7 @@ namespace Modules\HRM\Repositories\Attendance;
 use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Modules\CORE\Repositories\Concerns\BuildsDatatableQueries;
@@ -18,6 +19,7 @@ use Modules\HRM\Models\Employee\EmployeePolicy;
 use Modules\HRM\Models\Holiday;
 use Modules\HRM\Models\Roster\RosterDuty;
 use Modules\HRM\Models\Roster\RosterOvertime;
+use Modules\HRM\Services\ApprovalEngine;
 use Modules\HRM\Services\Attendance\OffDayResolver;
 
 class AttendanceDailyRepository implements AttendanceDailyRepositoryInterface
@@ -75,9 +77,16 @@ class AttendanceDailyRepository implements AttendanceDailyRepositoryInterface
                 $allPrimary = AttendancePair::where('employee_id', $pair->employee_id)->where('duty_date', $pair->duty_date)->where('duty_type', 'Primary')->get();
                 $earliestIn = $allPrimary->min('punch_in');
                 $latestOut = $allPrimary->whereNotNull('punch_out')->max('punch_out');
-                $daily->primary_punch_in = $earliestIn;
-                $daily->primary_punch_out = $latestOut;
-                $this->syncWorkedHours($daily, $pair, $primaryPairs, $otPairs);
+                // A regularized day carries a manager's approved times, not the device's raw ones — and the
+                // pipeline recomputes from pairs on every run (reprocess, repair, a late-arriving punch). So
+                // without this guard an approval visibly rewrote the day and the next run silently reverted
+                // it, which is exactly the reported "approval doesn't fix Daily Attendance". A later
+                // correction comes through a new regularization, never through a raw re-pair.
+                if (! $daily->is_regularized) {
+                    $daily->primary_punch_in = $earliestIn;
+                    $daily->primary_punch_out = $latestOut;
+                    $this->syncWorkedHours($daily, $pair, $primaryPairs, $otPairs);
+                }
 
                 if (! $daily->expected_in_time) {
                     $roster = RosterDuty::where('employee_id', $pair->employee_id)->whereDate('roster_date', $pair->duty_date)->first();
@@ -89,11 +98,15 @@ class AttendanceDailyRepository implements AttendanceDailyRepositoryInterface
                         $daily->expected_out_time = $pair->shift->end_time;
                     }
                 }
-                $daily->status = $this->deriveStatus($daily, $pair);
+                if (! $daily->is_regularized) {
+                    $daily->status = $this->deriveStatus($daily, $pair);
+                }
             } else {
-                $this->syncWorkedHours($daily, $pair, $primaryPairs, $otPairs);
-                if (empty($daily->primary_punch_in)) {
-                    $daily->status = 'Extra Duty';
+                if (! $daily->is_regularized) {
+                    $this->syncWorkedHours($daily, $pair, $primaryPairs, $otPairs);
+                    if (empty($daily->primary_punch_in)) {
+                        $daily->status = 'Extra Duty';
+                    }
                 }
                 if (! $daily->primary_shift_id) {
                     $daily->primary_shift_id = $pair->shift_id;
@@ -201,11 +214,17 @@ class AttendanceDailyRepository implements AttendanceDailyRepositoryInterface
             } catch (\Throwable $e) {
             }
         }
-        RosterOvertime::create([
+        $created = RosterOvertime::create([
             'employee_id' => $daily->employee_id, 'overtime_date' => $daily->duty_date, 'overtime_type' => $isExtra ? 'Extra Duty' : 'Overtime',
             'shift_id' => $daily->primary_shift_id, 'start_time' => $startTime, 'end_time' => $endTime, 'hours' => $hours,
             'reason' => 'Auto-generated from attendance — worked '.$worked.'h'.($isExtra ? ' on holiday/off day' : " vs duty {$dutyHours}h (excess {$hours}h)"), 'status' => 'Pending',
         ]);
+
+        // Live path, live ping: a day the pipeline just materialized is a new claim
+        // and its first stage is told — exactly one ping per new day. Recomputes that
+        // only update hours stay silent, and batch backfills never ping at all.
+        // Sent in-transaction like every other approval ping in this codebase.
+        app(ApprovalEngine::class)->notifyNewOvertime($created);
     }
 
     private function deriveStatus(AttendanceDaily $daily, AttendancePair $pair): string
@@ -350,5 +369,39 @@ class AttendanceDailyRepository implements AttendanceDailyRepositoryInterface
             'department_id' => fn (Builder $q, string $v) => $q->whereHas('employee', fn ($qq) => $qq->where('department_id', $v)),
             'designation_id' => fn (Builder $q, string $v) => $q->whereHas('employee', fn ($qq) => $qq->where('designation_id', $v)),
         ];
+    }
+    public function paginateForEmployee(string $code, string $from, string $to, int $perPage): LengthAwarePaginator
+    {
+        return AttendanceDaily::where('employee_id', $code)
+            ->whereBetween('duty_date', [$from, $to])
+            ->orderByDesc('duty_date')
+            ->paginate($perPage);
+    }
+    public function listForEmployeeRange(string $code, string $from, string $to): Collection
+    {
+        return AttendanceDaily::where('employee_id', $code)
+            ->whereBetween('duty_date', [$from, $to])
+            ->get();
+    }
+    public function statusCountsForDate(string $date): Collection
+    {
+        return AttendanceDaily::whereDate('duty_date', $date)
+            ->selectRaw('status, COUNT(*) AS c')->groupBy('status')->pluck('c', 'status');
+    }
+    public function statusesBetween(string $from, string $to): Collection
+    {
+        return AttendanceDaily::whereBetween('duty_date', [$from, $to])->get(['status']);
+    }
+    public function statusCountsBetween(string $from, string $to): Collection
+    {
+        return AttendanceDaily::whereBetween('duty_date', [$from, $to])
+            ->selectRaw('status, COUNT(*) AS c')->groupBy('status')->pluck('c', 'status');
+    }
+    public function topOffenders(string $from, string $to, array $statuses, int $limit): Collection
+    {
+        return AttendanceDaily::whereBetween('duty_date', [$from, $to])
+            ->whereIn('status', $statuses)
+            ->selectRaw('employee_id, COUNT(*) AS c')->groupBy('employee_id')
+            ->orderByDesc('c')->limit($limit)->get();
     }
 }

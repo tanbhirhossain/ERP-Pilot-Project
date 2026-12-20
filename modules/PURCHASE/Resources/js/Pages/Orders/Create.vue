@@ -7,17 +7,21 @@ import { Textarea } from '@/components/ui/textarea';
 import { Plus, Trash2, ReceiptText, Percent, Coins } from 'lucide-vue-next';
 import AdminLayout from '@core/Layouts/AdminLayout.vue';
 import PageHeader from '@core/Components/PageHeader.vue';
+import FormSection from '@core/Components/FormSection.vue';
+import FormField from '@core/Components/FormField.vue';
+import FormActions from '@core/Components/FormActions.vue';
 import SearchableSelect from '@core/Components/SearchableSelect.vue';
 import { computed } from 'vue';
 
 import { useUnsavedGuard } from '@core/Composables/useUnsavedGuard';
+const props = defineProps<{ uoms?: Array<{ id: number; name: string }> }>();
 const form = useForm({
   vendor_id: null as number | null,
   warehouse_id: null as number | null,
   order_date: new Date().toISOString().slice(0, 10),
   expected_date: '',
   notes: '',
-  items: [{ product_id: null as number | null, qty: 1, unit_price: null as number | null, discount_pct: 0, vat_rate: 0 }],
+  items: [{ product_id: null as number | null, uom_id: null as number | null, qty: 1, unit_price: null as number | null, discount_pct: 0, vat_rate: 0 }],
 });
 useUnsavedGuard(() => form.isDirty);
 
@@ -41,7 +45,7 @@ const vatTotal = computed(() => form.items.reduce((s, it) => s + lineVat(it), 0)
 const grandTotal = computed(() => netTotal.value + vatTotal.value);
 const money = (v: number) => v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-function addItem() { form.items.push({ product_id: null, qty: 1, unit_price: null, discount_pct: 0, vat_rate: 0 }); }
+function addItem() { form.items.push({ product_id: null, uom_id: null, qty: 1, unit_price: null, discount_pct: 0, vat_rate: 0 }); }
 function removeItem(i: number) { form.items.splice(i, 1); if (!form.items.length) addItem(); }
 function submit() { form.post(route('purchase.orders.store')); }
 </script>
@@ -53,21 +57,43 @@ function submit() { form.post(route('purchase.orders.store')); }
       <p class="text-sm text-muted-foreground">Vendor → confirm → GRN (stock IN 1200) → Bill (AP 2100). VAT posts to 1330 (input) / 2110 (payable).</p>
       <form @submit.prevent="submit" class="space-y-4">
         <p v-if="Object.keys(form.errors).length" class="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">{{ Object.values(form.errors)[0] as string }}</p>
+        <FormSection title="Details" :cols="2" class="overflow-visible" body-class="min-w-0">
 
-        <div class="bg-card border rounded-xl p-4 space-y-4">
+
+        <div class="bg-card border rounded-xl p-4 space-y-4 col-span-full">
           <div class="grid grid-cols-1 sm:grid-cols-3 2xl:grid-cols-4 gap-4">
-            <div class="space-y-2"><Label>Vendor *</Label><SearchableSelect v-model="form.vendor_id" endpoint="/partner/api/options/vendors" placeholder="Search vendor" /></div>
-            <div class="space-y-2"><Label>Warehouse *</Label><SearchableSelect v-model="form.warehouse_id" endpoint="/inventory/api/options/warehouses" placeholder="Receiving warehouse" /></div>
-            <div class="space-y-2"><Label>Order Date *</Label><Input v-model="form.order_date" type="date" /></div>
+            <FormField label="Vendor" required>
+    <template #default="{ id, invalid }">
+        <SearchableSelect :id="id" v-model="form.vendor_id" endpoint="/partner/api/options/vendors" placeholder="Search vendor" />
+    </template>
+</FormField>
+            <FormField label="Warehouse" required>
+    <template #default="{ id, invalid }">
+        <SearchableSelect :id="id" v-model="form.warehouse_id" endpoint="/inventory/api/options/warehouses" placeholder="Receiving warehouse" />
+    </template>
+</FormField>
+            <FormField label="Order Date" required>
+    <template #default="{ id, invalid }">
+        <Input :id="id" :aria-invalid="invalid" v-model="form.order_date" type="date" />
+    </template>
+</FormField>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-            <div class="space-y-2"><Label>Expected Date</Label><Input v-model="form.expected_date" type="date" /></div>
-            <div class="space-y-2"><Label>Notes</Label><Textarea v-model="form.notes" rows="2" placeholder="Delivery terms..." /></div>
+            <FormField label="Expected Date">
+    <template #default="{ id, invalid }">
+        <Input :id="id" :aria-invalid="invalid" v-model="form.expected_date" type="date" />
+    </template>
+</FormField>
+            <FormField label="Notes">
+    <template #default="{ id, invalid }">
+        <Textarea :id="id" :aria-invalid="invalid" v-model="form.notes" rows="2" placeholder="Delivery terms..." />
+    </template>
+</FormField>
           </div>
         </div>
 
         <!-- ── Lines ───────────────────────────────────────────────────── -->
-        <div class="bg-card border rounded-xl overflow-hidden">
+        <div class="relative min-w-0 bg-card border rounded-xl col-span-full">
           <div class="flex flex-wrap items-center gap-2 border-b bg-muted/30 px-4 py-3">
             <ReceiptText class="size-4 text-primary" aria-hidden="true" />
             <h3 class="font-semibold text-sm">Items</h3>
@@ -78,8 +104,8 @@ function submit() { form.post(route('purchase.orders.store')); }
           </div>
 
           <!-- Column headings, only where the row is wide enough to be a table. -->
-          <div class="hidden lg:grid grid-cols-[minmax(0,2.2fr)_5.5rem_7.5rem_6rem_6rem_9rem_2.25rem] gap-3 border-b bg-muted/20 px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            <span>Product</span><span class="text-right">Qty</span><span class="text-right">Unit price</span>
+          <div class="hidden xl:grid grid-cols-[minmax(0,2fr)_5rem_6.5rem_7rem_5.5rem_5.5rem_8.5rem_2.25rem] gap-3 border-b bg-muted/20 px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <span>Product</span><span class="text-right">Qty</span><span>Unit</span><span class="text-right">Unit price</span>
             <span class="text-right">Disc %</span><span class="text-right">VAT %</span>
             <span class="text-right">Line total</span><span aria-hidden="true" />
           </div>
@@ -88,32 +114,39 @@ function submit() { form.post(route('purchase.orders.store')); }
             <div
               v-for="(it, i) in form.items"
               :key="i"
-              class="relative grid grid-cols-2 gap-3 p-4 transition-colors hover:bg-muted/20 sm:grid-cols-4 lg:grid-cols-[minmax(0,2.2fr)_5.5rem_7.5rem_6rem_6rem_9rem_2.25rem] lg:items-end lg:py-3"
+              class="relative grid min-w-0 grid-cols-2 gap-3 p-4 transition-colors hover:bg-muted/20 focus-within:z-40 sm:grid-cols-4 xl:grid-cols-[minmax(0,2fr)_5rem_6.5rem_7rem_5.5rem_5.5rem_8.5rem_2.25rem] xl:items-end xl:py-3"
             >
-              <div class="col-span-2 space-y-1 sm:col-span-3 lg:col-span-1">
-                <Label class="lg:hidden">Product *</Label>
+              <div class="col-span-2 min-w-0 space-y-1 sm:col-span-3 xl:col-span-1">
+                <Label class="xl:hidden">Product *</Label>
                 <SearchableSelect v-model="it.product_id" endpoint="/inventory/api/options/products" placeholder="Search SKU/barcode" />
               </div>
               <div class="space-y-1">
-                <Label class="lg:hidden">Qty *</Label>
+                <Label class="xl:hidden">Qty *</Label>
                 <Input v-model.number="it.qty" type="number" step="0.01" min="0.01" class="text-right font-mono" />
               </div>
               <div class="space-y-1">
-                <Label class="lg:hidden">Unit price *</Label>
+                <Label class="xl:hidden">Unit</Label>
+                <select v-model="it.uom_id" class="h-9 w-full rounded-md border bg-background px-2 text-sm">
+                  <option :value="null">Default</option>
+                  <option v-for="u in (props.uoms ?? [])" :key="u.id" :value="u.id">{{ u.name }}</option>
+                </select>
+              </div>
+              <div class="space-y-1">
+                <Label class="xl:hidden">Unit price *</Label>
                 <Input v-model.number="it.unit_price" type="number" step="0.01" min="0" placeholder="0.00" class="text-right font-mono" />
               </div>
               <div class="space-y-1">
-                <Label class="lg:hidden">Disc %</Label>
+                <Label class="xl:hidden">Disc %</Label>
                 <Input v-model.number="it.discount_pct" type="number" step="0.01" min="0" max="100" class="text-right font-mono" />
               </div>
               <div class="space-y-1">
-                <Label class="lg:hidden">VAT %</Label>
+                <Label class="xl:hidden">VAT %</Label>
                 <Input v-model.number="it.vat_rate" type="number" step="0.01" min="0" max="100" class="text-right font-mono" />
               </div>
 
               <!-- The line's own total, so a PO can be read without a calculator. -->
               <div class="space-y-1">
-                <Label class="lg:hidden">Line total</Label>
+                <Label class="xl:hidden">Line total</Label>
                 <div class="grid h-9 place-items-end rounded-md border bg-muted/40 px-2.5 font-mono text-sm font-bold tabular-nums">
                   {{ money(lineTotal(it)) }}
                 </div>
@@ -121,7 +154,7 @@ function submit() { form.post(route('purchase.orders.store')); }
 
               <Button
                 type="button" variant="ghost" size="icon"
-                class="absolute right-2 top-2 size-7 text-muted-foreground hover:text-destructive lg:static lg:mb-0.5 lg:hover:bg-destructive/10"
+                class="absolute right-2 top-2 size-7 text-muted-foreground hover:text-destructive xl:static xl:mb-0.5 xl:hover:bg-destructive/10"
                 :aria-label="`Remove line ${i + 1}`" @click="removeItem(i)"
               ><Trash2 class="size-3.5" /></Button>
             </div>
@@ -133,7 +166,7 @@ function submit() { form.post(route('purchase.orders.store')); }
         </div>
 
         <!-- ── Totals ──────────────────────────────────────────────────── -->
-        <div class="bg-card border rounded-xl p-4">
+        <div class="bg-card border rounded-xl p-4 col-span-full">
           <div class="ml-auto w-full max-w-sm space-y-2 text-sm">
             <div class="flex items-baseline justify-between gap-3">
               <span class="text-muted-foreground">Subtotal (gross)</span>
@@ -155,10 +188,9 @@ function submit() { form.post(route('purchase.orders.store')); }
           </div>
         </div>
 
-        <Button type="submit" size="lg" :disabled="form.processing">
-          Create PO — {{ money(grandTotal) }} BDT
-        </Button>
-      </form>
+        <FormActions :submit-label="`Create PO — ${money(grandTotal)} BDT`" :cancel-href="route('purchase.orders.index')" :processing="form.processing" :dirty="form.isDirty" />
+          </FormSection>
+    </form>
     </div>
   </AdminLayout>
 </template>

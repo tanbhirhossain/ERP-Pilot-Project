@@ -7,10 +7,12 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Modules\ACCOUNTS\Models\Bank;
 use Modules\CORE\Support\DataTableQuery;
 use Modules\CORE\Support\PaginatedResource;
 use Modules\PURCHASE\Models\GoodsReceipt;
 use Modules\PURCHASE\Models\PurchaseOrder;
+use Modules\PURCHASE\Models\PurchasePayment;
 use Modules\PURCHASE\Models\VendorBill;
 use Modules\PURCHASE\Requests\VendorBillRequest;
 use Modules\PURCHASE\Services\VendorBillService;
@@ -38,6 +40,21 @@ class VendorBillController extends Controller
         return Inertia::render('PURCHASE::Bills/Create', ['receipt' => $receipt, 'order' => $order]);
     }
 
+    /**
+     * The Fixed Asset Purchase page: the same bill, entered where assets live.
+     *
+     * Purchase keeps two doors — inventory bills and asset bills — over one room. The form
+     * locks itself to asset lines here, so a furniture invoice never has to explain what a
+     * goods line is; storage, posting and the register below are untouched.
+     */
+    public function createAsset(Request $r): Response
+    {
+        $receipt = $r->query('receipt_id') ? GoodsReceipt::with(['vendor', 'warehouse', 'items.product'])->find($r->query('receipt_id')) : null;
+        $order = $r->query('order_id') ? PurchaseOrder::with(['vendor', 'warehouse', 'items.product'])->find($r->query('order_id')) : null;
+
+        return Inertia::render('PURCHASE::Bills/CreateAsset', ['receipt' => $receipt, 'order' => $order]);
+    }
+
     public function store(VendorBillRequest $r): RedirectResponse
     {
         $b = $this->svc->create($r->validated());
@@ -47,9 +64,21 @@ class VendorBillController extends Controller
 
     public function show(VendorBill $bill): Response
     {
-        $bill->load(['vendor', 'warehouse', 'order', 'receipt', 'items.product', 'payments', 'journal']);
+        $bill->load(['vendor', 'warehouse', 'order', 'receipt', 'items.product', 'payments', 'returns', 'journal']);
 
-        return Inertia::render('PURCHASE::Bills/Show', ['bill' => $bill]);
+        return Inertia::render('PURCHASE::Bills/Show', [
+            'bill' => $bill,
+            'canPay' => (bool) request()->user()?->can('purchase.payments.manage'),
+            // The page must not offer a button a role is refused: the Return / Post / Void routes
+            // each demand their own grant, and a Purchase Maker clicking them got a 403 page.
+            'canManage' => (bool) request()->user()?->can('purchase.bills.manage'),
+            'canPost' => (bool) request()->user()?->can('purchase.bills.post'),
+            'canVoid' => (bool) request()->user()?->can('purchase.bills.void'),
+            'canReturn' => (bool) request()->user()?->can('purchase.returns.manage'),
+            'paymentAccounts' => request()->user()?->can('purchase.payments.manage')
+                ? Bank::active()->whereNotNull('account_id')->orderBy('name')->get(['id', 'name'])->map(fn ($b) => ['value' => $b->id, 'label' => $b->name])
+                : [],
+        ]);
     }
 
     public function edit(VendorBill $bill): Response
@@ -110,6 +139,18 @@ class VendorBillController extends Controller
             $this->svc->recordPayment($bill, $r->only(['amount', 'payment_date', 'method', 'bank_id', 'reference_no']));
 
             return back()->with('success', 'Payment recorded.');
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+    }
+
+    public function voidPayment(Request $r, PurchasePayment $payment): RedirectResponse
+    {
+        $r->validate(['reason' => 'required|string|max:500']);
+        try {
+            $this->svc->voidPayment($payment, $r->input('reason'));
+
+            return back()->with('success', "Payment {$payment->payment_no} voided — bill, payable and ledger updated.");
         } catch (\DomainException $e) {
             return back()->with('error', $e->getMessage());
         }

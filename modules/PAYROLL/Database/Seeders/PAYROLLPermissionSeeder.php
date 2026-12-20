@@ -23,5 +23,11 @@ class PAYROLLPermissionSeeder extends Seeder
         foreach (Role::query()->whereIn('name', ['Super Admin', 'Administrator', 'Admin'])->get() as $role) {
             $role->givePermissionTo($permissions);
         }
+
+        // E2E BUG-008: the Manager stage role must be able to open and decide
+        // loans out-of-box (read + decide only; writes stay on loans.manage).
+        if ($manager = Role::query()->where('name', 'Manager')->first()) {
+            $manager->givePermissionTo(['payroll.loans.approve']);
+        }
     }
 }

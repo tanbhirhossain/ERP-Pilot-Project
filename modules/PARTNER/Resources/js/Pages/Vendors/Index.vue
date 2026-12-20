@@ -35,7 +35,7 @@ function statusTone(s:string){ if(s==='approved') return 'success' as const; if(
 <template>
   <AdminLayout :breadcrumbs="[{ title: 'Ven & Cust' }, { title: 'Vendors' }]">
     <Head title="Vendors" />
-    <PageHeader title="Vendors — Supplier directory" description="Manage suppliers, track balances, verify compliance." :icon="Handshake" :actions="[{ label:'Groups', route:'partner.vendors.create', icon: Plus }]">
+    <PageHeader title="Vendors — Supplier directory" description="Manage suppliers, track balances, verify compliance." :icon="Handshake" :actions="[{ label:'New Vendor', route:'partner.vendors.create', icon: Plus }, { label:'Groups', route:'partner.groups.index' }]">
     <DataTable route-name="partner.vendors.index" title="Vendors" :columns="columns" :rows="partners.data" :meta="partners.meta" search-placeholder="Search by code, name, phone, TIN…">
       <template #cell-partner_code="{row}"><span class="font-mono text-sm font-semibold bg-indigo-500/10 text-indigo-600 px-1.5 py-0.5 rounded">{{ row.partner_code }}</span></template>
       <template #cell-name="{row}"><div><p class="font-semibold">{{ row.name }}</p><p class="text-xs text-muted-foreground">{{ row.legal_name || row.type }}</p></div></template>
@@ -48,8 +48,8 @@ function statusTone(s:string){ if(s==='approved') return 'success' as const; if(
       <template #cell-actions="{row}">
         <div class="flex justify-end gap-1">
           <Link :href="route('partner.vendors.show',row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent" title="View"><Eye class="size-4"/></Link>
-          <Link :href="route('partner.vendors.edit',row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent"><Pencil class="size-4"/></Link>
-          <button @click="askDelete(row)" class="size-8 grid place-items-center rounded-md hover:bg-destructive/10 hover:text-destructive"><Trash2 class="size-4"/></button>
+          <Link :href="route('partner.vendors.edit',row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent" title="Edit"><Pencil class="size-4"/></Link>
+          <button @click="askDelete(row)" class="size-8 grid place-items-center rounded-md hover:bg-destructive/10 hover:text-destructive" title="Delete"><Trash2 class="size-4"/></button>
         </div>
       </template>
     </DataTable>

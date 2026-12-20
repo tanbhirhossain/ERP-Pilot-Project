@@ -18,7 +18,7 @@ class AttendancePairController extends Controller
 
     public function index(Request $r): Response
     {
-        $allowedSorts = ['id', 'duty_date', 'punch_in', 'worked_hours', 'created_at'];
+        $allowedSorts = ['id', 'employee_id', 'duty_date', 'punch_in', 'worked_hours', 'created_at'];
         $allowedFilters = ['employee_id', 'duty_type', 'shift_id', 'duty_date', 'from', 'to', 'department_id', 'designation_id'];
         $dt = DataTableQuery::fromRequest($r, $allowedSorts, $allowedFilters);
         $paginated = $this->repo->paginate($dt);

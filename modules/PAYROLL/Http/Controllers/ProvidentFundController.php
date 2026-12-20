@@ -5,6 +5,7 @@ namespace Modules\PAYROLL\Http\Controllers;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -163,7 +164,7 @@ final class ProvidentFundController extends Controller
     public function storePolicy(Request $request, ProvidentFundService $pf): RedirectResponse
     {
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:150'],
+            'name' => ['required', 'string', 'max:150', Rule::unique('pf_policies', 'name')],
             'employee_contribution_percent' => ['required', 'numeric', 'between:0,100'],
             'employer_contribution_percent' => ['required', 'numeric', 'between:0,100'],
             'minimum_service_months' => ['required', 'integer', 'min:0', 'max:600'],

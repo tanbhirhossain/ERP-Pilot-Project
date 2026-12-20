@@ -25,13 +25,6 @@ class SyncDeviceJob implements ShouldQueue
      */
     public int $timeout = 420;
 
-    /**
-     * The worker re-reserves a job after `queue.connections.database.retry_after` (400s in this app), and a job
-     * that is still legitimately running at that point is handed to a second worker while the first is mid
-     * flight. So the reserve window for this job has to outlast its own ceiling — the sync bounds itself at hrm.sync.budget_seconds (240s default) plus the device transfer.
-     */
-    public int $retryAfter = 480;
-
     public int $backoff = 5;
 
     public function __construct(

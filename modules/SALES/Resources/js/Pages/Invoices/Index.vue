@@ -48,7 +48,7 @@ function tone(s:string){ if(s==='paid') return 'success'; if(s==='posted') retur
         <span class="font-mono text-sm font-semibold tabular-nums" :class="due(row) > 0 ? 'text-foreground' : 'text-muted-foreground'">{{ formatCurrency(due(row)) }}</span>
       </template>
       <template #cell-status="{row}"><StatusBadge :label="row.status" :tone="tone(row.status)" /></template>
-      <template #cell-actions="{row}"><div class="flex justify-end gap-1"><Link :href="route('sales.invoices.show',row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent"><Eye class="size-4"/></Link><Link :href="route('sales.invoices.edit',row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent"><Pencil class="size-4"/></Link><button @click="askDelete(row)" class="size-8 grid place-items-center rounded-md hover:bg-destructive/10 hover:text-destructive"><Trash2 class="size-4"/></button></div></template>
+      <template #cell-actions="{row}"><div class="flex justify-end gap-1"><Link :href="route('sales.invoices.show',row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent" title="View"><Eye class="size-4"/></Link><Link :href="route('sales.invoices.edit',row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent" title="Edit"><Pencil class="size-4"/></Link><button @click="askDelete(row)" class="size-8 grid place-items-center rounded-md hover:bg-destructive/10 hover:text-destructive" title="Delete"><Trash2 class="size-4"/></button></div></template>
     </DataTable>
     <ConfirmDialog v-model:open="confirmOpen" :processing="processing" title="Delete invoice?" :description="`Delete ${pending?.invoice_no}?`" confirm-label="Delete" @confirm="confirmDelete" />
       </PageHeader>

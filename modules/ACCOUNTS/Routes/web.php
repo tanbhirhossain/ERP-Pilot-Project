@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use Modules\ACCOUNTS\Http\Controllers\AccountController;
+use Modules\ACCOUNTS\Http\Controllers\AssetCategoryController;
 use Modules\ACCOUNTS\Http\Controllers\BankController;
 use Modules\ACCOUNTS\Http\Controllers\BankReconciliationController;
 use Modules\ACCOUNTS\Http\Controllers\BudgetController;
@@ -98,12 +99,16 @@ Route::middleware(['web', 'auth'])->prefix('accounts')->name('accounts.')->group
     Route::post('tax/withholding/deposit', [WithholdingController::class, 'deposit'])->middleware(PermissionMiddleware::class.':accounts.withholding.manage')->name('tax.withholding.deposit');
 
     // ── F15: Fixed assets & depreciation ────────────────────────────────
+    Route::get('assets/categories', [AssetCategoryController::class, 'index'])->middleware(PermissionMiddleware::class.':accounts.assets.view')->name('assets.categories.index');
+    Route::post('assets/categories', [AssetCategoryController::class, 'store'])->middleware(PermissionMiddleware::class.':accounts.assets.manage')->name('assets.categories.store');
+    Route::put('assets/categories/{category}', [AssetCategoryController::class, 'update'])->middleware(PermissionMiddleware::class.':accounts.assets.manage')->name('assets.categories.update');
     Route::get('assets', [FixedAssetController::class, 'index'])->middleware(PermissionMiddleware::class.':accounts.assets.view')->name('assets.index');
     Route::post('assets', [FixedAssetController::class, 'store'])->middleware(PermissionMiddleware::class.':accounts.assets.manage')->name('assets.store');
     Route::post('assets/{asset}/capitalize', [FixedAssetController::class, 'capitalize'])->middleware(PermissionMiddleware::class.':accounts.assets.manage')->name('assets.capitalize');
     Route::post('assets/{asset}/dispose', [FixedAssetController::class, 'dispose'])->middleware(PermissionMiddleware::class.':accounts.assets.manage')->name('assets.dispose');
     Route::get('assets/depreciation', [DepreciationController::class, 'index'])->middleware(PermissionMiddleware::class.':accounts.assets.view')->name('assets.depreciation');
     Route::post('assets/depreciation', [DepreciationController::class, 'store'])->middleware(PermissionMiddleware::class.':accounts.assets.manage')->name('assets.depreciation.run');
+    Route::post('assets/depreciation/catch-up', [DepreciationController::class, 'catchUp'])->middleware(PermissionMiddleware::class.':accounts.assets.manage')->name('assets.depreciation.catch-up');
 
     // ── F14: Budgets & variance ──────────────────────────────────────────
     Route::get('budgets/variance', [BudgetVarianceController::class, 'index'])->middleware(PermissionMiddleware::class.':accounts.budgets.view')->name('budgets.variance');

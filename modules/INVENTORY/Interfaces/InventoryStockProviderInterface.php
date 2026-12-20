@@ -20,6 +20,9 @@ interface InventoryStockProviderInterface
     public function releaseReservation(array $items, string $referenceNo): void;
 
     public function deductStock(array $items, string $referenceNo, string $referenceType = 'sale'): void;
+    // SQA-057: reverse a prior receipt at its own unit cost (GRN void). Unlike deductStock
+    // (an issue, relieved at average/FIFO), each item MUST carry its receipt 'unit_cost'.
+    public function reverseStock(array $items, string $referenceNo, string $referenceType = 'purchase_receipt_void'): void;
 
     public function restock(array $items, string $referenceNo, string $referenceType = 'return'): void;
 

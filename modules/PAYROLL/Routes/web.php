@@ -17,6 +17,7 @@ use Modules\PAYROLL\Http\Controllers\ProvidentFundController;
 use Modules\PAYROLL\Http\Controllers\SalaryIncrementController;
 use Modules\PAYROLL\Http\Controllers\TaxConfigurationController;
 use Modules\PAYROLL\Http\Middleware\EnsureCutlistReviewer;
+use Modules\PAYROLL\Http\Middleware\EnsureLoanReviewer;
 use Spatie\Permission\Middleware\PermissionMiddleware;
 
 Route::middleware(['web', 'auth'])->prefix('payroll')->name('payroll.')->group(function (): void {
@@ -42,6 +43,8 @@ Route::middleware(['web', 'auth'])->prefix('payroll')->name('payroll.')->group(f
     Route::post('slips/{slip}/payment-status', [PayrollSlipController::class, 'setPaymentStatus'])->middleware(PermissionMiddleware::class.':payroll.slips.pay')->name('slips.payment-status');
 
     Route::get('increments', [SalaryIncrementController::class, 'index'])->middleware(PermissionMiddleware::class.':payroll.increments.manage')->name('increments.index');
+    // Literal segment before any {increment} binding, or "eligible-count" is read as an id.
+    Route::get('increments/eligible-count', [SalaryIncrementController::class, 'eligibleCount'])->middleware(PermissionMiddleware::class.':payroll.increments.manage')->name('increments.eligible-count');
     Route::get('increments/create', [SalaryIncrementController::class, 'create'])->middleware(PermissionMiddleware::class.':payroll.increments.manage')->name('increments.create');
     Route::post('increments', [SalaryIncrementController::class, 'store'])->middleware(PermissionMiddleware::class.':payroll.increments.manage')->name('increments.store');
     Route::post('increments/{increment}/approve', [SalaryIncrementController::class, 'approve'])->middleware(PermissionMiddleware::class.':payroll.increments.approve')->name('increments.approve');
@@ -50,9 +53,9 @@ Route::middleware(['web', 'auth'])->prefix('payroll')->name('payroll.')->group(f
     // Staff advances. Five screens, and the order below is not cosmetic: `loans/{loan}` is declared
     // last so that `register` and `schedule` remain reachable — a `{loan}` segment in front of them
     // would swallow both, and `whereNumber` alone does not help because route *order* is what wins.
-    Route::get('loans', [PayrollLoanController::class, 'index'])->middleware(PermissionMiddleware::class.':payroll.loans.manage')->name('loans.index');
-    Route::get('loans/register', [PayrollLoanController::class, 'register'])->middleware(PermissionMiddleware::class.':payroll.loans.manage')->name('loans.register');
-    Route::get('loans/schedule', [PayrollLoanController::class, 'schedule'])->middleware(PermissionMiddleware::class.':payroll.loans.manage')->name('loans.schedule');
+    Route::get('loans', [PayrollLoanController::class, 'index'])->middleware(EnsureLoanReviewer::class)->name('loans.index');
+    Route::get('loans/register', [PayrollLoanController::class, 'register'])->middleware(EnsureLoanReviewer::class)->name('loans.register');
+    Route::get('loans/schedule', [PayrollLoanController::class, 'schedule'])->middleware(EnsureLoanReviewer::class)->name('loans.schedule');
     Route::get('loans/create', [PayrollLoanController::class, 'create'])->middleware(PermissionMiddleware::class.':payroll.loans.manage')->name('loans.create');
     Route::post('loans', [PayrollLoanController::class, 'store'])->middleware(PermissionMiddleware::class.':payroll.loans.manage')->name('loans.store');
     Route::post('loans/allocate-installments', [PayrollLoanController::class, 'allocateInstallments'])->middleware(PermissionMiddleware::class.':payroll.loans.manage')->name('loans.allocate-installments');
@@ -60,7 +63,7 @@ Route::middleware(['web', 'auth'])->prefix('payroll')->name('payroll.')->group(f
     Route::post('loans/post-ledger', [PayrollLoanController::class, 'postLedger'])->middleware([PermissionMiddleware::class.':payroll.loans.manage', 'throttle:payroll-bulk-write'])->name('loans.post-ledger');
     Route::post('loans/{loan}/approve', [PayrollLoanController::class, 'approve'])->middleware(PermissionMiddleware::class.':payroll.loans.approve')->name('loans.approve');
     Route::post('loans/{loan}/reject', [PayrollLoanController::class, 'reject'])->middleware(PermissionMiddleware::class.':payroll.loans.approve')->name('loans.reject');
-    Route::get('loans/{loan}', [PayrollLoanController::class, 'show'])->middleware(PermissionMiddleware::class.':payroll.loans.manage')->whereNumber('loan')->name('loans.show');
+    Route::get('loans/{loan}', [PayrollLoanController::class, 'show'])->middleware(EnsureLoanReviewer::class)->whereNumber('loan')->name('loans.show');
 
     // Provident fund. The fund is a liability with its own lifecycle (allocate -> accrue -> settle ->
     // withdraw), so it gets its own module rather than three buttons on one page. Every POST that
@@ -87,12 +90,17 @@ Route::middleware(['web', 'auth'])->prefix('payroll')->name('payroll.')->group(f
 
     Route::get('adjustments', [PayrollAdjustmentController::class, 'index'])->middleware(PermissionMiddleware::class.':payroll.adjustments.manage')->name('adjustments.index');
     Route::post('adjustments', [PayrollAdjustmentController::class, 'store'])->middleware(PermissionMiddleware::class.':payroll.adjustments.manage')->name('adjustments.store');
+    Route::put('adjustments/{kind}/{id}', [PayrollAdjustmentController::class, 'update'])->middleware(PermissionMiddleware::class.':payroll.adjustments.manage')->name('adjustments.update');
+    Route::delete('adjustments/{kind}/{id}', [PayrollAdjustmentController::class, 'destroy'])->middleware(PermissionMiddleware::class.':payroll.adjustments.manage')->name('adjustments.destroy');
 
     Route::get('settings', [PayrollSettingsController::class, 'index'])->middleware(PermissionMiddleware::class.':payroll.settings.manage')->name('settings.index');
     Route::put('settings', [PayrollSettingsController::class, 'update'])->middleware(PermissionMiddleware::class.':payroll.settings.manage')->name('settings.update');
 
     Route::get('bonuses', [PayrollBonusController::class, 'index'])->middleware(PermissionMiddleware::class.':payroll.bonus.manage')->name('bonuses.index');
     Route::post('bonuses/policies', [PayrollBonusController::class, 'storePolicy'])->middleware(PermissionMiddleware::class.':payroll.bonus.manage')->name('bonuses.policies.store');
+    Route::put('bonuses/policies/{policy}', [PayrollBonusController::class, 'updatePolicy'])->middleware(PermissionMiddleware::class.':payroll.bonus.manage')->name('bonuses.policies.update');
+    Route::delete('bonuses/policies/{policy}', [PayrollBonusController::class, 'destroyPolicy'])->middleware(PermissionMiddleware::class.':payroll.bonus.manage')->name('bonuses.policies.destroy');
+    Route::delete('bonuses/{run}', [PayrollBonusController::class, 'destroyRun'])->middleware(PermissionMiddleware::class.':payroll.bonus.manage')->name('bonuses.destroy');
     Route::post('bonuses/{run}/release', [PayrollBonusController::class, 'release'])->middleware(PermissionMiddleware::class.':payroll.bonus.manage')->name('bonuses.release');
     Route::post('bonuses/generate', [PayrollBonusController::class, 'generate'])->middleware(PermissionMiddleware::class.':payroll.bonus.manage')->name('bonuses.generate');
 

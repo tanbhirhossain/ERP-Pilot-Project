@@ -22,15 +22,21 @@ class LedgerService
         $asOf = $asOf ?? now()->toDateString();
 
         // Aggregate the ledger per account, but only while the journal it came from still exists and
-        // is posted. A ledger row outliving its journal is a phantom posting: it moves every report
+        // was posted. A ledger row outliving its journal is a phantom posting: it moves every report
         // that reads this table without appearing anywhere a human can inspect, and there is no way
         // to trace it back. Joining the journal keeps such rows out of the trial balance and every
         // report derived from it, so a half-deleted journal shows up as a missing posting (visible)
         // instead of an untraceable balance (invisible).
+        //
+        // SQA-099 — voided journals count alongside posted ones. A void always ships with a posted
+        // mirror reversal, so the pair nets to the true economic effect (zero) wherever both legs
+        // fall in-window. Excluding the void while counting the reversal is what used to leave a
+        // phantom ±1000 in TB, P&L and the balance sheet on every void. Drafts stay out: they have
+        // no ledger rows, and must never move a report.
         return DB::table('acc_account_ledger as l')
             ->join('acc_accounts as a', 'a.id', '=', 'l.account_id')
             ->join('acc_journals as j', function ($join) {
-                $join->on('j.id', '=', 'l.journal_id')->where('j.status', '=', 'posted');
+                $join->on('j.id', '=', 'l.journal_id')->whereIn('j.status', ['posted', 'void']);
             })
             ->whereDate('l.posting_date', '<=', $asOf)
             // A window, not just a cutoff. `profitAndLoss()` has always accepted a `from` date and
@@ -179,7 +185,8 @@ class LedgerService
         $journals = DB::table('acc_journal_lines as l')
             ->join('acc_journals as j', 'j.id', '=', 'l.journal_id')
             ->join('acc_accounts as a', 'a.id', '=', 'l.account_id')
-            ->where('j.status', 'posted')
+            // SQA-099 — voided journals included: each pairs with its posted reversal and nets out.
+            ->whereIn('j.status', ['posted', 'void'])
             ->whereDate('j.journal_date', '>=', $from)
             ->whereDate('j.journal_date', '<=', $to)
             ->whereIn('j.id', function ($q) use ($cashIds) {
@@ -231,7 +238,7 @@ class LedgerService
         $sumAt = function (?string $cutoff, bool $inclusive) use ($cashIds): float {
             $q = DB::table('acc_account_ledger as l')
                 ->join('acc_journals as j', 'j.id', '=', 'l.journal_id')
-                ->where('j.status', 'posted')
+                ->whereIn('j.status', ['posted', 'void'])
                 ->whereIn('l.account_id', $cashIds);
 
             if ($cutoff !== null) {

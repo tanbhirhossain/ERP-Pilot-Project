@@ -32,7 +32,7 @@ function confirmDelete(){ if(!pending.value) return; router.delete(route('hrm.le
       <template #cell-days_per_year="{row}"><span class="font-mono font-semibold">{{ row.days_per_year }}d</span></template>
       <template #cell-is_paid="{row}"><span class="px-2 py-0.5 rounded-full text-xs font-medium" :class="row.is_paid ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'">{{ row.is_paid ? 'Paid' : 'Unpaid' }}</span></template>
       <template #cell-is_active="{row}"><span class="px-2 py-0.5 rounded-full text-xs font-medium" :class="row.is_active ? 'bg-blue-100 text-blue-700' : 'bg-muted text-muted-foreground'">{{ row.is_active ? 'Active' : 'Inactive' }}</span></template>
-      <template #cell-actions="{row}"><div class="flex justify-end gap-1"><Link :href="route('hrm.leave-types.edit',row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent"><Pencil class="size-4"/></Link><button @click="askDelete(row)" class="size-8 grid place-items-center rounded-md hover:bg-destructive/10 hover:text-destructive"><Trash2 class="size-4"/></button></div></template>
+      <template #cell-actions="{row}"><div class="flex justify-end gap-1"><Link :href="route('hrm.leave-types.edit',row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent" title="Edit"><Pencil class="size-4"/></Link><button @click="askDelete(row)" class="size-8 grid place-items-center rounded-md hover:bg-destructive/10 hover:text-destructive" title="Delete"><Trash2 class="size-4"/></button></div></template>
     </DataTable>
     <ConfirmDialog v-model:open="confirmOpen" title="Delete leave type?" :description="`Delete ${pending?.name}?`" confirm-label="Delete" @confirm="confirmDelete"/>
       </PageHeader>

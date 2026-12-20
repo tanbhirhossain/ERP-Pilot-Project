@@ -36,7 +36,7 @@ const LEVEL_DOT: Record<string, string> = {
 
 async function load(): Promise<void> {
     try {
-        const res = await fetch(route('core.notifications.feed'), { headers: { Accept: 'application/json' } });
+        const res = await fetch(route('core.notifications.feed'), { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
         if (!res.ok) return;
         const data = await res.json();
         items.value = data.items ?? [];

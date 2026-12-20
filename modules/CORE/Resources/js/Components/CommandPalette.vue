@@ -91,7 +91,7 @@ watch(query, (q) => {
   searching.value = true;
   recordTimer = window.setTimeout(async () => {
     try {
-      const res = await fetch(`${route('core.global-search')}?q=${encodeURIComponent(term)}`, { headers: { Accept: 'application/json' } });
+      const res = await fetch(`${route('core.global-search')}?q=${encodeURIComponent(term)}`, { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
       records.value = res.ok ? ((await res.json()).results ?? []) : [];
     } catch { records.value = []; }
     finally { searching.value = false; }

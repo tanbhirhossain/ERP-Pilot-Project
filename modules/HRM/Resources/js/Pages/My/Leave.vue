@@ -4,6 +4,7 @@ import AdminLayout from '@core/Layouts/AdminLayout.vue';
 import { Head, Link } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import { CalendarDays } from 'lucide-vue-next';
+import { formatDate } from '@core/Utils/format';
 
 interface LeaveRow {
     id: number;
@@ -106,8 +107,8 @@ const STATUS_TONE: Record<string, string> = {
                 <tbody class="divide-y">
                     <tr v-for="r in props.requests.data" :key="r.id" class="hover:bg-accent/50">
                         <td class="px-4 py-3 font-medium">{{ r.leave_type?.name ?? 'Leave' }}</td>
-                        <td class="px-4 py-3 text-[13px] tabular-nums">{{ r.from_date }}</td>
-                        <td class="px-4 py-3 text-[13px] tabular-nums">{{ r.to_date }}</td>
+                        <td class="px-4 py-3 text-[13px] tabular-nums">{{ formatDate(r.from_date) }}</td>
+                        <td class="px-4 py-3 text-[13px] tabular-nums">{{ formatDate(r.to_date) }}</td>
                         <td class="px-4 py-3 text-right font-semibold tabular-nums">{{ r.days }}</td>
                         <td class="px-4 py-3 text-[13px] text-muted-foreground">{{ r.reason ?? '—' }}</td>
                         <td class="px-4 py-3"><span class="rounded-full px-2 py-0.5 text-[11px] font-bold" :class="STATUS_TONE[r.status] ?? 'bg-muted text-muted-foreground'">{{ r.status }}</span></td>

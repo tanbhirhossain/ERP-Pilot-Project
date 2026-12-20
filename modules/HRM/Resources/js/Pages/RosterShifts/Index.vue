@@ -32,7 +32,7 @@ function confirmDelete(){ if(!pending.value) return; processing.value=true; rout
       <template #cell-punch_in_window_start="{row}"><span class="text-sm font-mono">{{ row.punch_in_window_start && row.punch_in_window_end ? `${row.punch_in_window_start} - ${row.punch_in_window_end}` : '—' }}</span></template>
       <template #cell-crosses_midnight="{row}"><span class="text-xs px-2 py-0.5 rounded-full" :class="row.crosses_midnight?'bg-amber-500/10 text-amber-600':'bg-muted text-muted-foreground'">{{ row.crosses_midnight?'Yes':'No' }}</span></template>
       <template #cell-max_duration_hours="{row}"><span class="text-sm">{{ row.max_duration_hours }}h</span></template>
-      <template #cell-actions="{row}"><div class="flex justify-end gap-1"><Link :href="route('hrm.shifts.edit',row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent"><Pencil class="size-4"/></Link><button @click="askDelete(row)" class="size-8 grid place-items-center rounded-md hover:bg-destructive/10 hover:text-destructive"><Trash2 class="size-4"/></button></div></template>
+      <template #cell-actions="{row}"><div class="flex justify-end gap-1"><Link :href="route('hrm.shifts.edit',row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent" title="Edit"><Pencil class="size-4"/></Link><button @click="askDelete(row)" class="size-8 grid place-items-center rounded-md hover:bg-destructive/10 hover:text-destructive" title="Delete"><Trash2 class="size-4"/></button></div></template>
     </DataTable>
     <ConfirmDialog v-model:open="confirmOpen" :processing="processing" title="Delete shift?" :description="`Delete ${pending?.shift_name}?`" confirm-label="Delete" @confirm="confirmDelete"/>
       </PageHeader>

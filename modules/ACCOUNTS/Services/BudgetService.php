@@ -106,7 +106,12 @@ class BudgetService
         return DB::table('acc_account_ledger as l')
             ->join('acc_accounts as a', 'a.id', '=', 'l.account_id')
             ->whereIn('l.account_id', $ids)
-            ->whereBetween('l.posting_date', [$start, $end])
+            // SQA-112 — posting_date is a DATETIME, so a bare-date whereBetween drops every
+            // row stamped on the month's last day ('2026-12-31 00:00:00' > '2026-12-31').
+            // Month-end runs (depreciation always) were invisible to variance. whereDate like
+            // LedgerService keeps the whole month.
+            ->whereDate('l.posting_date', '>=', $start)
+            ->whereDate('l.posting_date', '<=', $end)
             ->groupBy('l.account_id', 'a.nature')
             ->selectRaw('l.account_id as account_id, a.nature as nature, SUM(l.debit) as d, SUM(l.credit) as c')
             ->get()

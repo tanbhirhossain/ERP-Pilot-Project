@@ -158,6 +158,8 @@ export interface VendorBill extends Timestamps {
     warehouse?: WarehouseRef | null;
     order?: PurchaseOrder | null;
     items?: BillItem[];
+    payments?: any[];
+    returns?: PurchaseReturn[];
 }
 
 /* ------------------------------ Purchase Return -------------------------- */

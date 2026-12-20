@@ -43,6 +43,15 @@ class OrderService
 
     public function delete(Order $o): void
     {
+        // SQA-090 — deleting a confirmed order used to soft-delete it while its reservation
+        // stayed on the shelf forever, permanently understating available stock. Cancel first
+        // (which releases the reservation), then delete the record.
+        if ($o->invoices()->exists() || $o->deliveries()->exists()) {
+            throw new \DomainException("Order {$o->order_no} has invoices or deliveries and cannot be deleted.");
+        }
+        if (! in_array($o->status, ['draft', 'cancelled'], true)) {
+            throw new \DomainException("Order {$o->order_no} is {$o->status} — cancel it first to release its reserved stock, then delete.");
+        }
         $this->repo->delete($o);
     }
 
@@ -76,26 +85,40 @@ class OrderService
 
     public function cancel(Order $order): Order
     {
+        // SQA-089 — cancelling is now a UI path for confirmed orders, so the guards have to be
+        // complete: re-cancelling (or cancelling a closed order) would release stock twice, and
+        // a delivered order's reservation was already released at delivery — releasing again
+        // would free a *different* order's units from the shared pool. Delivered goods unwind
+        // through sales returns, not cancellation.
+        if (! in_array($order->status, ['draft', 'confirmed'], true)) {
+            throw new \DomainException("Order {$order->order_no} is {$order->status} — only draft or confirmed orders can be cancelled.");
+        }
         if ($order->invoices()->exists()) {
             throw new \DomainException('Order with invoices cannot be cancelled.');
         }
-        // release reserved if any
-        if (app()->bound(InventoryStockProviderInterface::class)) {
-            $provider = app(InventoryStockProviderInterface::class);
-            $order->load('items');
-            $items = $order->items->map(fn ($it) => ['product_id' => $it->product_id, 'variant_id' => $it->variant_id, 'warehouse_id' => $order->warehouse_id, 'qty' => (float) $it->qty])->toArray();
-            try {
-                $provider->releaseReservation($items, $order->order_no);
-            } catch (\Throwable $e) {
-                // Was swallowed: the next line cancelled the order while its stock stayed reserved,
-                // permanently understating what is available to sell and never surfacing anywhere.
-                // OrderController::cancel() already catches DomainException and flashes it.
-                throw new \DomainException("Could not release the reserved stock for {$order->order_no}, so it was left uncancelled: {$e->getMessage()}", 0, $e);
-            }
+        if ($order->deliveries()->exists()) {
+            throw new \DomainException("Order {$order->order_no} has deliveries — return the delivered goods instead of cancelling.");
         }
-        $order->update(['status' => 'cancelled']);
 
-        return $order->fresh();
+        return DB::transaction(function () use ($order): Order {
+            // release reserved if any
+            if (app()->bound(InventoryStockProviderInterface::class)) {
+                $provider = app(InventoryStockProviderInterface::class);
+                $order->load('items');
+                $items = $order->items->map(fn ($it) => ['product_id' => $it->product_id, 'variant_id' => $it->variant_id, 'warehouse_id' => $order->warehouse_id, 'qty' => (float) $it->qty])->toArray();
+                try {
+                    $provider->releaseReservation($items, $order->order_no);
+                } catch (\Throwable $e) {
+                    // Was swallowed: the next line cancelled the order while its stock stayed reserved,
+                    // permanently understating what is available to sell and never surfacing anywhere.
+                    // OrderController::cancel() already catches DomainException and flashes it.
+                    throw new \DomainException("Could not release the reserved stock for {$order->order_no}, so it was left uncancelled: {$e->getMessage()}", 0, $e);
+                }
+            }
+            $order->update(['status' => 'cancelled']);
+
+            return $order->fresh();
+        });
     }
 
     private function enrichTotals(array $data): array

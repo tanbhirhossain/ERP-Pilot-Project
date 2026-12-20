@@ -240,3 +240,30 @@ test('a drafted asset can be created and appears with a generated code', functio
     expect($asset)->not->toBeNull()->and($asset->status)->toBe('draft')
         ->and($asset->asset_code)->toMatch('/^FA-\d{4}-\d{4}$/');
 });
+
+
+test('a fully depreciated asset cannot be capitalised again and lose its balances', function () {
+    $asset = p3faAsset(p3faCategory(), ['status' => 'fully_depreciated', 'cost' => 120000, 'accumulated_dep' => 120000, 'net_book_value' => 0]);
+    try {
+        p3faSvc()->capitalize($asset);
+        $this->fail('A fully depreciated asset must not be re-capitalised.');
+    } catch (HttpException $e) {
+        expect($e->getStatusCode())->toBe(422);
+    }
+    $asset->refresh();
+    expect((float) $asset->accumulated_dep)->toBe(120000.0)
+        ->and((float) $asset->net_book_value)->toBe(0.0)
+        ->and($asset->status)->toBe('fully_depreciated');
+});
+
+test('depreciation periods must follow the last run without gaps or going backwards', function () {
+    p3faFiscalYear();
+    p3faAsset(p3faCategory());
+    p3faSvc()->run('2026-04');
+    foreach (['2026-03', '2026-06', '2026-13'] as $bad) {
+        try { p3faSvc()->run($bad); $this->fail("Period {$bad} must be refused."); }
+        catch (HttpException $e) { expect($e->getStatusCode())->toBe(422); }
+    }
+    expect(DepreciationRun::count())->toBe(1);
+    expect(p3faSvc()->run('2026-05')->period)->toBe('2026-05');
+});

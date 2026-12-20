@@ -77,6 +77,14 @@ class PurchaseOrderService
         if (! auth()->user()?->can('purchase.orders.approve')) {
             throw new \DomainException('Missing purchase.orders.approve permission.');
         }
+
+        // This is a second confirmation endpoint, not a bypass around the active PO matrix.
+        // If a policy applies and no approved request exists, assertAllowed raises/reuses the
+        // request and leaves the draft untouched; only a completed approval lets this write run.
+        $total = (float) $order->total_amount;
+        app(ApprovalService::class)
+            ->assertAllowed('purchase_order', $order->id, $total, $order->order_no);
+
         $order->update(['status' => 'confirmed', 'confirmed_by' => auth()->id(), 'confirmed_at' => now()]);
 
         return $order->fresh();

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { Head, Link } from '@inertiajs/vue3';
 import { ShoppingBag, Plus, Eye } from 'lucide-vue-next';
 import AdminLayout from '@core/Layouts/AdminLayout.vue';
@@ -8,7 +9,7 @@ import StatusBadge from '@core/Components/StatusBadge.vue';
 
 import { formatCurrency } from '@core/Utils/format';
 const props = defineProps<{ orders?: any, receipts?: any, bills?: any }>();
-const data = props.orders ?? props.receipts ?? props.bills;
+const data = computed(() => props.orders ?? props.receipts ?? props.bills);
 const columns: DataTableColumn[] = [
   {key:'order_no',label:'Order No',sortable:true},
   {key:'vendor',label:'Vendor'},
@@ -27,7 +28,7 @@ function tone(s:string){ if(['posted','received','confirmed'].includes(s)) retur
       <template #cell-vendor="{row}"><span class="text-sm">{{ row.vendor?.name || '—' }}</span></template>
       <template #cell-total_amount="{row}"><span class="font-mono font-bold">{{ formatCurrency(Number(row.total_amount)) }}</span></template>
       <template #cell-status="{row}"><StatusBadge :label="row.status" :tone="tone(row.status)" /></template>
-      <template #cell-actions="{row}"><Link :href="route('purchase.orders.show', row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent"><Eye class="size-4" /></Link></template>
+      <template #cell-actions="{row}"><Link :href="route('purchase.orders.show', row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent" title="View"><Eye class="size-4" /></Link></template>
     </DataTable>
       </PageHeader>
   </AdminLayout>

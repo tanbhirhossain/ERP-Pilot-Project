@@ -30,9 +30,11 @@ const form = useForm({
 useUnsavedGuard(() => form.isDirty);
 
 function submit() {
+    // No onFinish clearErrors(): a rejected save leaves the validation messages in
+    // form.errors, and clearing them the moment the request finished wiped the very
+    // message the user needed - an 8-character password produced a silent no-op.
     form.post(route('core.users.store'), {
         preserveScroll: true,
-        onFinish: () => form.clearErrors(),
     });
 }
 </script>

@@ -187,6 +187,29 @@ test('applying a rule to a posted bill deducts rate x base and is idempotent', f
     expect($again->id)->toBe($w->id)->and(Withholding::count())->toBe(1);
 });
 
+test('inactive withholding rules are rejected over HTTP without creating a deduction', function () {
+    $bill = p3taxBill(10000, 1500);
+    $rule = WithholdingRule::create(['name' => 'Inactive', 'type' => 'tds', 'rate' => 10, 'threshold' => 0, 'is_active' => false]);
+    $user = p3taxUser(['accounts.withholding.manage'], 109);
+    $this->actingAs($user)->postJson(route('accounts.tax.withholding.apply'), ['bill_id' => $bill->id, 'rule_id' => $rule->id])
+        ->assertStatus(422)->assertJsonPath('message', 'This withholding rule is inactive.');
+    expect(Withholding::where('bill_id', $bill->id)->count())->toBe(0);
+});
+
+test('effective-from is checked against the bill date and is inclusive', function () {
+    $rule = WithholdingRule::create(['name' => 'Dated', 'type' => 'tds', 'rate' => 10, 'threshold' => 0, 'is_active' => true, 'effective_from' => '2026-11-15']);
+    $oldBill = p3taxBill(1000, 0);
+    $oldBill->update(['bill_date' => '2026-11-14']);
+    $user = p3taxUser(['accounts.withholding.manage'], 110);
+    $this->actingAs($user)->postJson(route('accounts.tax.withholding.apply'), ['bill_id' => $oldBill->id, 'rule_id' => $rule->id])
+        ->assertStatus(422)->assertJsonPath('message', 'This withholding rule is not yet effective for the bill date.');
+    expect(Withholding::where('bill_id', $oldBill->id)->count())->toBe(0);
+    $onDate = p3taxBill(1000, 0);
+    $onDate->update(['bill_date' => '2026-11-15']);
+    $deduction = app(WithholdingService::class)->applyToBill($onDate, $rule);
+    expect($deduction->amount)->toBe('100.00')->and($deduction->period->toDateString())->toBe('2026-11-15');
+});
+
 test('a bill below the rule threshold requires no deduction', function () {
     $bill = p3taxBill(500, 75);
     $rule = WithholdingRule::create(['name' => 'TDS', 'type' => 'tds', 'rate' => 10, 'threshold' => 1000, 'is_active' => true]);

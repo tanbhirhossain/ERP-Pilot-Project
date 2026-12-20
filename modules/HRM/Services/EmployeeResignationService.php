@@ -43,6 +43,9 @@ final class EmployeeResignationService
             if ($record->status !== 'Pending') {
                 throw new \RuntimeException('Only pending resignation requests may be decided.');
             }
+            if ($record->requested_by && (int) $record->requested_by === (int) $actorId) {
+                throw new \RuntimeException('The requester cannot decide their own resignation request.');
+            }
             $record->update(['status' => $decision, 'approved_by' => $actorId, 'approved_at' => now(), 'decision_note' => $note]);
 
             /*
@@ -108,5 +111,11 @@ final class EmployeeResignationService
         }
 
         $employee->update($updates);
+
+        // A last day that has arrived ends access in the same transaction as
+        // the employment: tokens, sessions and pushes die with the approval.
+        if ($employee->user !== null && $employee->hasLeftOnOrBefore(now()->toDateString())) {
+            app(EmployeeLoginService::class)->revokeAccess($employee->user);
+        }
     }
 }

@@ -24,6 +24,7 @@ class StoreInvoiceRequest extends FormRequest
             'bank_id' => ['nullable', 'exists:acc_banks,id'],
             'notes' => ['nullable', 'string', 'max:2000'],
             'items' => ['required', 'array', 'min:1', 'max:50'],
+            'items.*.order_item_id' => ['nullable', 'exists:sales_order_items,id'],
             'items.*.product_id' => ['required', 'exists:inventory_products,id'],
             'items.*.variant_id' => ['nullable', 'exists:inventory_product_variants,id'],
             'items.*.qty' => ['required', 'numeric', 'min:0.01'],

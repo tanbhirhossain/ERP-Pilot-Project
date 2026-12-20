@@ -5,6 +5,7 @@ namespace Modules\INVENTORY\Http\Controllers;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Modules\CORE\Models\User;
@@ -59,7 +60,11 @@ class WarehouseController extends Controller
 
     public function update(Request $r, Warehouse $warehouse): RedirectResponse
     {
-        $this->svc->update($warehouse, $r->validate((new StoreWarehouseRequest)->rules()));
+        // SQA-073 — the store rules' bare unique:code rejects the warehouse's own code, so no
+        // edit could ever save without renaming. Update ignores the current record.
+        $rules = (new StoreWarehouseRequest)->rules();
+        $rules['code'] = ['required', 'string', 'max:20', Rule::unique('inventory_warehouses', 'code')->ignore($warehouse->id)];
+        $this->svc->update($warehouse, $r->validate($rules));
 
         return redirect()->route('inventory.warehouses.index')->with('success', 'Warehouse updated.');
     }

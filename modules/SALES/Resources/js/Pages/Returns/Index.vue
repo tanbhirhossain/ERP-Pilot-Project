@@ -36,7 +36,7 @@ function confirmDelete(){ if(!pending.value) return; processing.value=true; rout
       <template #cell-return_date="{row}">{{ formatDate(row.return_date) }}</template>
       <template #cell-total_amount="{row}"><span class="font-mono font-bold">{{ formatCurrency(Number(row.total_amount)) }}</span></template>
       <template #cell-status="{row}"><StatusBadge :label="row.status" :tone="row.status==='approved'?'success':row.status==='draft'?'warning':'neutral'" /></template>
-      <template #cell-actions="{row}"><div class="flex justify-end gap-1"><Link :href="route('sales.returns.show',row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent"><Eye class="size-4"/></Link><button @click="askDelete(row)" class="size-8 grid place-items-center rounded-md hover:bg-destructive/10 hover:text-destructive"><Trash2 class="size-4"/></button></div></template>
+      <template #cell-actions="{row}"><div class="flex justify-end gap-1"><Link :href="route('sales.returns.show',row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent" title="View"><Eye class="size-4"/></Link><button @click="askDelete(row)" class="size-8 grid place-items-center rounded-md hover:bg-destructive/10 hover:text-destructive" title="Delete"><Trash2 class="size-4"/></button></div></template>
     </DataTable>
     <ConfirmDialog v-model:open="confirmOpen" :processing="processing" title="Delete return?" :description="`Delete ${pending?.return_no}?`" confirm-label="Delete" @confirm="confirmDelete" />
       </PageHeader>

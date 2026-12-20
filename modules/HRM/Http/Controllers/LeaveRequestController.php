@@ -11,9 +11,11 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Modules\CORE\Support\DataTableQuery;
 use Modules\CORE\Support\PaginatedResource;
+use Modules\HRM\Models\Approval\ApprovalChain;
 use Modules\HRM\Models\Leave\LeaveRequest;
 use Modules\HRM\Models\Leave\LeaveType;
 use Modules\HRM\Requests\StoreLeaveRequestRequest;
+use Modules\HRM\Services\ApprovalEngine;
 use Modules\HRM\Services\EmployeeService;
 use Modules\HRM\Services\LeaveBalanceService;
 use Modules\HRM\Services\LeaveRequestService;
@@ -82,9 +84,19 @@ class LeaveRequestController extends Controller
     /** The approval desk: every pending application, oldest first. */
     public function approvals(Request $r): Response
     {
+        // Each desk sees its own stage only; everyone with no desk business
+        // at all gets 403. A viewer whose stage is currently empty simply sees
+        // an empty desk — never somebody else's rows.
+        $user = $r->user();
+        $engine = app(ApprovalEngine::class);
+        abort_unless($user !== null && $engine->mayEnterDesk($user, ApprovalChain::LEAVE), 403);
+        $queue = $this->workspace->approvalQueueFor($user);
+
         return Inertia::render('HRM::Leave/Approvals', [
-            'queue' => $this->workspace->approvalQueue(),
-            'canApprove' => (bool) auth()->user()?->can('hrm.leaves.approve'),
+            'queue' => $queue,
+            // Every visible row waits on this viewer (the wildcard decides
+            // everything by definition). The engine re-checks every submit.
+            'canApprove' => $queue['total'] > 0,
         ]);
     }
 
@@ -220,10 +232,17 @@ class LeaveRequestController extends Controller
     public function show(LeaveRequest $leave): Response
     {
         $request = $this->svc->findOrFail($leave->id);
+        $user = auth()->user();
+        $engine = app(ApprovalEngine::class);
+        // Three doors: the desk permission, the applicant themself (their bell
+        // deep-links here), or whoever the current stage is waiting on.
+        abort_unless($user?->can('hrm.leaves.view')
+            || $engine->isLeaveApplicant($user, $request)
+            || $engine->canApproveLeave($user, $request)[0], 403);
 
         return Inertia::render('HRM::Leave/Show', [
             'detail' => $this->workspace->requestDetail($request),
-            'canApprove' => (bool) auth()->user()?->can('hrm.leaves.approve'),
+            'canApprove' => (bool) ($user?->can('hrm.leaves.approve') || $engine->canApproveLeave($user, $request)[0]),
             'canManage' => (bool) auth()->user()?->can('hrm.leaves.manage'),
         ]);
     }
@@ -258,11 +277,15 @@ class LeaveRequestController extends Controller
 
     public function approve(Request $r, LeaveRequest $leave): RedirectResponse
     {
-        abort_unless(auth()->user()?->can('hrm.leaves.approve'), 403);
+        abort_unless($this->mayDecide($r, $leave), 403);
         $data = $r->validate(['comments' => ['nullable', 'string', 'max:1000']]);
 
         try {
-            $result = $this->svc->approve($leave);
+            // Under an active chain the desk decides through the engine — the same
+            // staged write, plus stage-exact authorization and the next-desk ping.
+            $result = $this->chained()
+                ? app(ApprovalEngine::class)->approveLeave($r->user(), $leave, $data['comments'] ?? null)
+                : $this->svc->approve($leave, $data['comments'] ?? null);
         } catch (\Throwable $e) {
             return back()->with('error', $e->getMessage());
         }
@@ -274,17 +297,36 @@ class LeaveRequestController extends Controller
 
     public function reject(Request $r, LeaveRequest $leave): RedirectResponse
     {
-        abort_unless(auth()->user()?->can('hrm.leaves.approve'), 403);
+        abort_unless($this->mayDecide($r, $leave), 403);
         // A rejection without a reason is not an auditable HR decision.
         $data = $r->validate(['comments' => ['required', 'string', 'min:3', 'max:1000']]);
 
         try {
-            $this->svc->reject($leave, $data['comments']);
+            $this->chained()
+                ? app(ApprovalEngine::class)->rejectLeave($r->user(), $leave, $data['comments'])
+                : $this->svc->reject($leave, $data['comments']);
         } catch (\Throwable $e) {
             return back()->with('error', $e->getMessage());
         }
 
         return back()->with('success', 'Application rejected and the reason is recorded on its trail. Any attendance days it had marked were released.');
+    }
+
+    /** The desk permission decides; otherwise stage membership does — never neither. */
+    private function mayDecide(Request $r, LeaveRequest $leave): bool
+    {
+        if ($r->user()?->can('hrm.leaves.approve')) {
+            return true;
+        }
+
+        return $this->chained()
+            && app(ApprovalEngine::class)->canApproveLeave($r->user(), $leave)[0];
+    }
+
+    /** Whether the leave chain is configured: only then do web decisions walk it. */
+    private function chained(): bool
+    {
+        return app(ApprovalEngine::class)->steps(ApprovalChain::LEAVE) !== null;
     }
 
     public function destroy(LeaveRequest $leave): RedirectResponse

@@ -20,7 +20,7 @@ class StoreEmployeeRequest extends FormRequest
             'user_id' => ['nullable', 'exists:users,id'],
             'first_name' => ['required', 'string', 'max:100'],
             'last_name' => ['nullable', 'string', 'max:100'],
-            'email' => ['nullable', 'email', 'max:255'],
+            'email' => ['nullable', 'email', 'max:255', Rule::unique('employees', 'email')],
             'phone' => ['nullable', 'string', 'max:30'],
             'nid' => ['nullable', 'string', 'max:50'],
             'gender' => ['nullable', 'in:Male,Female,Other'],
@@ -107,5 +107,26 @@ class StoreEmployeeRequest extends FormRequest
             'skills.*.years_of_experience' => ['nullable', 'integer', 'min:0', 'max:50'],
             'skills.*.description' => ['nullable', 'string'],
         ];
+    }
+
+    /**
+     * E2E BUG-009: gross/net must equal the sum of the components (the convention every
+     * seeded record follows). A salary saved with components but zero totals produced
+     * net-negative payslips downstream — reject it here with a clear message.
+     */
+    public function withValidator($validator): void
+    {
+        $validator->after(function ($validator): void {
+            $sal = $this->input('salary');
+            if (! is_array($sal)) {
+                return;
+            }
+            $sum = round((float) ($sal['basic_salary'] ?? 0) + (float) ($sal['house_rent'] ?? 0) + (float) ($sal['medical_allowance'] ?? 0) + (float) ($sal['conveyance_allowance'] ?? 0) + (float) ($sal['other_allowance'] ?? 0), 2);
+            foreach (['gross_salary', 'net_salary'] as $field) {
+                if (array_key_exists($field, $sal) && $sal[$field] !== null && $sal[$field] !== '' && abs((float) $sal[$field] - $sum) > 0.01) {
+                    $validator->errors()->add("salary.{$field}", ucfirst(str_replace('_', ' ', $field))." must equal the sum of the components ({$sum}).");
+                }
+            }
+        });
     }
 }

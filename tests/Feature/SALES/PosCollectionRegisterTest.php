@@ -21,6 +21,8 @@
  */
 
 use Database\Seeders\DatabaseSeeder;
+use Modules\ACCOUNTS\Models\Account;
+use Modules\ACCOUNTS\Models\Bank;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -201,9 +203,21 @@ test('the register groups by the collector while the day-end groups by the drawe
     // A second payment on the same sale, into the same drawer, taken by the drawer's own opener. Two
     // collectors at one drawer is the only arrangement that separates the two reports: grouped by
     // collector it is two buckets, grouped by drawer it collapses into one.
+    $accountId = Account::firstOrCreate(['code' => '100297'], [
+        'name' => 'PCX Test Bank', 'account_type' => 'asset', 'nature' => 'debit',
+        'level' => 1, 'is_group' => false, 'is_posting' => true, 'is_active' => true,
+        'currency' => 'BDT', 'opening_balance' => 0,
+    ])->id;
+
+    $bank = Bank::create([
+        'name' => 'PCX Bank', 'code' => 'PCX-B1', 'bank_name' => 'PCX Bank',
+        'account_no' => '100PCX1', 'account_id' => $accountId,
+        'is_active' => true,
+    ]);
+
     auth()->login($day['a']);
     $day['pos']->collectDue($day['credit']->fresh(), [
-        'amount' => 50.00, 'method' => 'card', 'session_id' => $day['sessionA']->id,
+        'amount' => 50.00, 'method' => 'card', 'bank_id' => $bank->id, 'session_id' => $day['sessionA']->id,
         'notes' => 'balance settled by A',
     ]);
 

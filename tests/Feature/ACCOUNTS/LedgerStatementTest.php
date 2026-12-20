@@ -8,8 +8,8 @@
  *   1. **A phantom posting.** `trialBalance()` summed `acc_account_ledger` without asking whether the
  *      journal behind each row still existed. A ledger row whose journal had been removed kept moving
  *      every report — 673,000.00 of debit that no human could find anywhere in the UI, because the
- *      journal it came from was gone. The fix joins the journal and requires `status = posted`, so an
- *      orphan row is excluded instead of silently counted.
+ *      journal it came from was gone. The join excludes orphans and drafts; void originals are
+ *      retained alongside their posted reversals, so each pair nets to zero.
  *
  *   2. **A credit balance read as a positive asset.** `profitAndLoss()` and `balanceSheet()` wrapped
  *      every balance in `abs()`. `balance` is already signed against the account's nature, so an
@@ -18,6 +18,7 @@
  *      overdraft. Signed sums make the sheet balance when the ledger balances.
  */
 
+use Illuminate\Support\Carbon;
 use Modules\ACCOUNTS\Models\Account;
 use Modules\ACCOUNTS\Models\AccountLedger;
 use Modules\ACCOUNTS\Models\FiscalYear;
@@ -84,7 +85,8 @@ function lsrPost(array $lines, float $amount): Journal
     return $journal->isDraft() ? $svc->post($journal) : $journal;
 }
 
-test('a ledger row is only counted while its journal is still posted', function () {
+test('voided journals and posted reversals net to zero while live postings remain', function () {
+    $this->travelTo(Carbon::parse(LSR_TODAY.' 12:00:00'));
     lsrAdmin();
     lsrFiscalYear();
     $expense = lsrAccount('5210', 'Salary Expense', 'expense', 'debit');
@@ -93,21 +95,25 @@ test('a ledger row is only counted while its journal is still posted', function 
     $posted = lsrPost([$expense, $payable], 500.00);
     expect((float) app(LedgerService::class)->trialBalance(LSR_TODAY)->sum('total_debit'))->toBe(500.0);
 
-    // The shape a half-removed posting leaves behind. A foreign key stops the worst case outright —
-    // SQLite refuses a ledger row whose journal does not exist — but a journal that is still there
-    // and has stopped being posted (draft after an edit, or voided) leaves its ledger rows in place,
-    // and those rows used to keep moving every report. 673,000.00 of debit was found on this shape
-    // in the running system, visible in no screen.
-    Journal::whereKey($posted->id)->update(['status' => 'void']);
-    expect(AccountLedger::where('journal_id', $posted->id)->count())->toBe(2);   // rows survive
-
+    // Use the real void operation: the void original remains visible and the posted
+    // reversal offsets it. Gross turnover is 1,000 each side, not zero.
+    $voided = app(JournalService::class)->void($posted, 'Ledger regression');
+    $reversal = Journal::query()->where('source_type', 'journal_void')->where('source_id', $posted->id)->firstOrFail();
+    expect($voided->status)->toBe('void')
+        ->and($reversal->status)->toBe('posted')
+        ->and(AccountLedger::where('journal_id', $posted->id)->count())->toBe(2)
+        ->and(AccountLedger::where('journal_id', $reversal->id)->count())->toBe(2);
     $tb = app(LedgerService::class)->trialBalance(LSR_TODAY);
-    expect((float) $tb->sum('total_debit'))->toBe(0.0)                           // but are not counted
-        ->and((float) $tb->sum('total_credit'))->toBe(0.0);
+    expect((float) $tb->sum('total_debit'))->toBe(1000.0)
+        ->and((float) $tb->sum('total_credit'))->toBe(1000.0);
+    foreach ($tb as $row) {
+        expect((float) $row['balance'])->toBe(0.0);
+    }
 
-    // A second, live posting is still counted, so the join is not silently dropping everything.
     lsrPost([$expense, $payable], 250.00);
-    expect((float) app(LedgerService::class)->trialBalance(LSR_TODAY)->sum('total_debit'))->toBe(250.0);
+    $tb = app(LedgerService::class)->trialBalance(LSR_TODAY);
+    expect((float) $tb->sum('total_debit'))->toBe(1250.0)
+        ->and((float) $tb->sum('total_credit'))->toBe(1250.0);
 });
 
 test('an overdrawn bank account reduces assets instead of inflating them', function () {

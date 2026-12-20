@@ -7,6 +7,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Modules\CORE\Support\PaginatedResource;
 use Modules\HRM\Models\Department;
 use Modules\HRM\Models\Designation;
 use Modules\HRM\Models\EmployeeMovement;
@@ -23,6 +24,12 @@ class EmployeeMovementController extends Controller
 {
     public function __construct(private readonly MovementService $svc) {}
 
+    /**
+     * Columns the register may be sorted by (SQA-OBS-MOVEMENTS: the index had no search box and no
+     * sortable column at all). An unknown key degrades to newest-effective-first (SQA-036).
+     */
+    private const INDEX_SORTS = ['movement_no', 'employee_id', 'movement_type', 'effective_date', 'status'];
+
     public function index(Request $r): Response
     {
         $q = EmployeeMovement::query()
@@ -32,22 +39,57 @@ class EmployeeMovementController extends Controller
                 'toDepartment:id,name',
                 'fromDesignation:id,name',
                 'toDesignation:id,name',
-            ])
-            ->latest('effective_date');
+            ]);
 
-        if ($status = $r->input('status')) {
+        if ($status = $r->input('filters.status', $r->input('status'))) {
             $q->where('status', $status);
         }
-        if ($type = $r->input('movement_type')) {
+        if ($type = $r->input('filters.movement_type', $r->input('movement_type'))) {
             $q->where('movement_type', $type);
         }
-        if ($employeeId = $r->input('employee_id')) {
+        if ($employeeId = $r->input('filters.employee_id', $r->input('employee_id'))) {
             $q->where('employee_id', $employeeId);
         }
 
+        $search = trim((string) $r->input('search', ''));
+        if ($search !== '') {
+            $needle = '%'.addcslashes($search, '%_').'%';
+            $q->where(function ($group) use ($needle): void {
+                $group->where('movement_no', 'like', $needle)
+                    ->orWhere('employee_id', 'like', $needle)
+                    ->orWhereHas('employee', fn ($e) => $e->where('full_name', 'like', $needle));
+            });
+        }
+
+        $sort = $r->input('sort');
+        $sort = is_string($sort) && in_array($sort, self::INDEX_SORTS, true) ? $sort : null;
+        $dir = strtolower((string) $r->input('dir', 'desc')) === 'asc' ? 'asc' : 'desc';
+        if ($sort !== null) {
+            $q->orderBy($sort, $dir);
+        }
+        $q->latest('effective_date')->latest('id');
+
         return Inertia::render('HRM::Movements/Index', [
-            'movements' => $q->paginate(20)->withQueryString(),
-            'filters' => $r->only(['status', 'movement_type', 'employee_id']),
+            'movements' => PaginatedResource::from(
+                $q->paginate(min(100, max(1, $r->integer('per_page', 20))))->withQueryString()->through(fn (EmployeeMovement $m) => [
+                    'id' => $m->id,
+                    'movement_no' => $m->movement_no,
+                    'employee_id' => $m->employee_id,
+                    'employee' => $m->employee ? ['id' => $m->employee->id, 'employee_id' => $m->employee->employee_id, 'full_name' => $m->employee->full_name] : null,
+                    'movement_type' => $m->movement_type,
+                    'effective_date' => $m->effective_date,
+                    'from_department_id' => $m->from_department_id,
+                    'to_department_id' => $m->to_department_id,
+                    'from_designation_id' => $m->from_designation_id,
+                    'to_designation_id' => $m->to_designation_id,
+                    'from_department' => $m->fromDepartment ? ['name' => $m->fromDepartment->name] : null,
+                    'to_department' => $m->toDepartment ? ['name' => $m->toDepartment->name] : null,
+                    'from_designation' => $m->fromDesignation ? ['name' => $m->fromDesignation->name] : null,
+                    'to_designation' => $m->toDesignation ? ['name' => $m->toDesignation->name] : null,
+                    'increment_amount' => $m->increment_amount,
+                    'status' => $m->status,
+                ]),
+            ),
         ]);
     }
 
@@ -107,12 +149,30 @@ class EmployeeMovementController extends Controller
     public function approve(EmployeeMovement $movement): RedirectResponse
     {
         try {
-            $this->svc->approve($movement);
+            $approved = $this->svc->approve($movement);
         } catch (\DomainException $e) {
             return back()->withErrors(['movement' => $e->getMessage()]);
         }
 
-        return back()->with('success', "Movement {$movement->movement_no} approved — employee master and salary history updated.");
+        // SQA-OBS-MOVEMENTS: the toast claimed "employee master and salary history updated" even when
+        // every "To" field was blank and approving the movement changed nothing. Say what actually
+        // moved, and say so plainly when nothing did.
+        $changed = [];
+        if ($approved && (int) $approved->to_department_id !== (int) $approved->from_department_id) {
+            $changed[] = 'department';
+        }
+        if ($approved && (int) $approved->to_designation_id !== (int) $approved->from_designation_id) {
+            $changed[] = 'designation';
+        }
+        if ($approved && abs((float) $approved->to_salary - (float) $approved->from_salary) > 0.009) {
+            $changed[] = 'salary';
+        }
+
+        $message = $changed === []
+            ? "Movement {$movement->movement_no} approved - nothing on the movement differs from the employee's current record, so no field was changed."
+            : "Movement {$movement->movement_no} approved - updated: ".implode(', ', $changed).'.';
+
+        return back()->with('success', $message);
     }
 
     public function reject(Request $r, EmployeeMovement $movement): RedirectResponse

@@ -11,6 +11,7 @@ use Modules\CORE\Services\ActivityTimelineService;
 use Modules\CORE\Support\DataTableQuery;
 use Modules\CORE\Support\PaginatedResource;
 use Modules\PURCHASE\Models\PurchaseOrder;
+use Modules\INVENTORY\Models\Uom;
 use Modules\PURCHASE\Requests\PurchaseOrderRequest;
 use Modules\PURCHASE\Services\PurchaseOrderService;
 
@@ -33,7 +34,9 @@ class PurchaseOrderController extends Controller
 
     public function create(): Response
     {
-        return Inertia::render('PURCHASE::Orders/Create');
+        return Inertia::render('PURCHASE::Orders/Create', [
+            'uoms' => Uom::orderBy('name')->get(['id', 'name']),
+        ]);
     }
 
     public function store(PurchaseOrderRequest $r): RedirectResponse
@@ -47,9 +50,17 @@ class PurchaseOrderController extends Controller
     {
         $order->load(['vendor', 'warehouse', 'items.product', 'receipts']);
 
+        $user = request()->user();
         return Inertia::render('PURCHASE::Orders/Show', [
             'order' => $order,
             'activities' => $timeline->for($order),
+            'uoms' => Uom::orderBy('name')->get(['id', 'name']),
+            'canManage' => $user?->can('purchase.orders.manage') ?? false,
+            'canConfirm' => $user?->can('purchase.orders.confirm') ?? false,
+            'canApprove' => $user?->can('purchase.orders.approve') ?? false,
+            // Creating a receipt or a bill from the order is a bills/receipts grant, not an orders one.
+            'canReceive' => $user?->can('purchase.receipts.manage') ?? false,
+            'canBill' => $user?->can('purchase.bills.manage') ?? false,
         ]);
     }
 
@@ -57,7 +68,10 @@ class PurchaseOrderController extends Controller
     {
         $order->load('items');
 
-        return Inertia::render('PURCHASE::Orders/Edit', ['order' => $order]);
+        return Inertia::render('PURCHASE::Orders/Edit', [
+            'order' => $order,
+            'uoms' => Uom::orderBy('name')->get(['id', 'name']),
+        ]);
     }
 
     public function update(PurchaseOrderRequest $r, PurchaseOrder $order): RedirectResponse

@@ -34,12 +34,34 @@ class FiscalYearService
 
     public function create(array $data): FiscalYear
     {
+        $this->assertNoOverlap($data['start_date'], $data['end_date']);
+
         return $this->repo->create($data);
     }
 
     public function update(FiscalYear $fy, array $data): FiscalYear
     {
+        // Ranges can only be narrowed or shifted into free space: re-dating a year onto a
+        // neighbour would strand one year's journals under two calendars.
+        $this->assertNoOverlap($data['start_date'] ?? $fy->start_date->format('Y-m-d'), $data['end_date'] ?? $fy->end_date->format('Y-m-d'), $fy->id);
+
         return $this->repo->update($fy, $data);
+    }
+
+    /**
+     * SQA-113 — the service side of the no-overlap rule (the request validates too, but
+     * console and service callers never see it). Any intersecting range is refused no
+     * matter the status: a closed year still owns its dates for resolution.
+     */
+    private function assertNoOverlap(string $start, string $end, ?int $ignoreId = null): void
+    {
+        $clash = FiscalYear::when($ignoreId, fn ($q) => $q->whereKeyNot($ignoreId))
+            ->whereDate('start_date', '<=', $end)
+            ->whereDate('end_date', '>=', $start)
+            ->orderBy('start_date')->first();
+        if ($clash) {
+            throw new \DomainException("Range {$start}..{$end} overlaps fiscal year {$clash->name} ({$clash->start_date}..{$clash->end_date}). Fiscal years must not overlap.");
+        }
     }
 
     public function close(FiscalYear $fy): FiscalYear
@@ -49,7 +71,15 @@ class FiscalYearService
         }
 
         return DB::transaction(function () use ($fy): FiscalYear {
-            $drafts = Journal::where('fiscal_year_id', $fy->id)->where('status', 'draft')->exists();
+            // SQA-097 — drafts linked to this year block the close, and so do *unlinked* drafts
+            // dated inside it: manual journals were created and posted with fiscal_year_id NULL,
+            // so the link-only guard waved FY4 through with live drafts inside.
+            $from = $fy->start_date->format('Y-m-d');
+            $to = $fy->end_date->format('Y-m-d');
+            $drafts = Journal::where('status', 'draft')
+                ->where(fn ($q) => $q->where('fiscal_year_id', $fy->id)
+                    ->orWhere(fn ($q2) => $q2->whereNull('fiscal_year_id')->whereBetween('journal_date', [$from, $to])))
+                ->exists();
             if ($drafts) {
                 throw new \DomainException('Cannot close fiscal year with draft journals. Post or void them first.');
             }
@@ -69,9 +99,11 @@ class FiscalYearService
                 $lines = [];
                 // aggregate net per account from ledger lines in FY range
                 foreach ($pnlAccounts as $acc) {
-                    $bal = DB::table('acc_ledger_lines as l')
+                    $bal = DB::table('acc_account_ledger as l')
                         ->join('acc_journals as j', 'j.id', '=', 'l.journal_id')
-                        ->where('l.account_id', $acc->id)->where('j.status', 'posted')
+                        // SQA-099 — voided journals included so the closing lines match the P&L,
+                        // which nets each void against its posted reversal.
+                        ->where('l.account_id', $acc->id)->whereIn('j.status', ['posted', 'void'])
                         ->whereBetween('j.journal_date', [$fy->start_date->format('Y-m-d'), $fy->end_date->format('Y-m-d')])
                         ->selectRaw('COALESCE(SUM(l.debit),0) as d, COALESCE(SUM(l.credit),0) as c')->first();
                     $d = (float) ($bal->d ?? 0);

@@ -13,7 +13,8 @@ class EmployeeSalary extends Model
 
     protected $guarded = [];
 
-    protected $casts = ['effective_from' => 'date', 'effective_to' => 'date', 'is_current' => 'boolean', 'basic_salary' => 'decimal:2', 'gross_salary' => 'decimal:2', 'net_salary' => 'decimal:2'];
+    // 'date:Y-m-d', not 'date': a date-only column serialised as a UTC timestamp (2026-07-01T00:00:00Z) reads as 2026-06-30 in Asia/Dhaka, and the edit form wrote that shifted day straight back on save - every round trip cost a day.
+    protected $casts = ['effective_from' => 'date:Y-m-d', 'effective_to' => 'date:Y-m-d', 'is_current' => 'boolean', 'basic_salary' => 'decimal:2', 'gross_salary' => 'decimal:2', 'net_salary' => 'decimal:2'];
 
     protected static function newFactory()
     {

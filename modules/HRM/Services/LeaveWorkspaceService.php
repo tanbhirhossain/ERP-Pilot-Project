@@ -3,7 +3,9 @@
 namespace Modules\HRM\Services;
 
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Modules\HRM\Models\Approval\ApprovalChain;
 use Modules\HRM\Models\Employee\Employee;
 use Modules\HRM\Models\Leave\HrmLeaveBalance;
 use Modules\HRM\Models\Leave\LeaveApprovalAction;
@@ -19,6 +21,8 @@ use Modules\HRM\Models\Leave\LeaveTypeSetting;
  */
 final class LeaveWorkspaceService
 {
+    use \Modules\HRM\Support\Approval\AppliesDeskScope;
+
     public function __construct(private readonly LeaveBalanceService $balances) {}
 
     /**
@@ -152,7 +156,15 @@ final class LeaveWorkspaceService
      */
     private function lapsePreview(int $year): array
     {
-        $preview = app(LeaveYearEndService::class)->preview($year);
+        // The dry run walks every active employee against every leave type (~36k queries), which
+        // made the desk — a landing page — take 7s to answer. The desk quotes this as an indicative
+        // preview, so it may lag reality by minutes; the year-end screen itself always computes live
+        // and stays authoritative. Cached per year so a new year never reads the old one's figure.
+        $preview = Cache::remember(
+            "leave.lapse-preview.{$year}",
+            600,
+            fn (): array => app(LeaveYearEndService::class)->preview($year),
+        );
         $lapsing = array_values(array_filter($preview['types'], fn (array $t): bool => ($t['lapsed'] ?? 0) > 0));
 
         // Split the same way the granted pool is split: maternity alone is most of this and it is not
@@ -239,11 +251,32 @@ final class LeaveWorkspaceService
      */
     public function approvalQueue(): array
     {
+        return $this->buildQueue(null);
+    }
+
+    /**
+     * The same desk through one viewer's eyes: only the rows waiting on
+     * THEM. SQL scopes the desk; the engine re-checks every visible row.
+     */
+    public function approvalQueueFor(\Modules\CORE\Models\User $user): array
+    {
+        return $this->buildQueue($user);
+    }
+
+    private function buildQueue(?\Modules\CORE\Models\User $user): array
+    {
+        $engine = $user !== null ? app(ApprovalEngine::class) : null;
+        $scope = $engine !== null ? $engine->deskScopeFor($user, ApprovalChain::LEAVE) : null;
+
         $rows = LeaveRequest::query()
             ->with(['employee:id,employee_id,full_name,first_name,last_name,department_id', 'employee.department:id,name', 'leaveType:id,name,code,color'])
             ->where('status', 'Pending')
+            ->when($scope !== null && ! $scope->full, function ($q) use ($scope): void {
+                $this->applyDeskScope($q, $scope, 'leave_request_workflows', 'leave_request_id', 'leave_requests.id', 'leave_requests.employee_id');
+            })
             ->orderBy('from_date')
             ->get()
+            ->filter(fn (LeaveRequest $leave): bool => $engine === null || $scope->full || $engine->canApproveLeave($user, $leave)[0])
             ->map(function (LeaveRequest $leave): array {
                 $row = $this->requestRow($leave);
                 $row['waiting_days'] = $leave->created_at !== null ? (int) $leave->created_at->diffInDays(now()) : 0;

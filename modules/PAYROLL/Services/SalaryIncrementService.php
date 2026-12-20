@@ -21,11 +21,25 @@ final class SalaryIncrementService
         private readonly ApproveSalaryIncrementAction $approval,
     ) {}
 
-    public function paginate(int $perPage = 25, ?string $search = null, ?string $status = null): LengthAwarePaginator
-    {
+    /** Columns the register may be sorted by; anything else falls back to newest-effective-first. */
+    public const SORTABLE = [
+        'employee_id', 'increment_type', 'previous_basic', 'previous_gross', 'effective_date', 'status',
+    ];
+
+    public function paginate(
+        int $perPage = 25,
+        ?string $search = null,
+        ?string $status = null,
+        ?string $sort = null,
+        string $dir = 'desc',
+    ): LengthAwarePaginator {
         $needle = $search !== null && trim($search) !== ''
             ? '%'.addcslashes(trim($search), '%_').'%'
             : null;
+
+        // SQA-OBS-INCREMENTS: a sort the caller invented is ignored, never trusted as a column name.
+        $sort = $sort !== null && in_array($sort, self::SORTABLE, true) ? $sort : null;
+        $dir = strtolower($dir) === 'asc' ? 'asc' : 'desc';
 
         return SalaryIncrement::query()
             ->with(['requester:id,name', 'approver:id,name', 'rejector:id,name'])
@@ -33,10 +47,33 @@ final class SalaryIncrementService
             ->when($needle, fn ($query) => $query->where(function ($group) use ($needle): void {
                 $group->where('employee_id', 'like', $needle)->orWhere('employee_name', 'like', $needle);
             }))
+            ->when($sort, fn ($query) => $query->orderBy($sort, $dir))
             ->orderByDesc('effective_date')
             ->orderByDesc('id')
             ->paginate(min(100, max(1, $perPage)))
             ->withQueryString();
+    }
+
+    /**
+     * Who an increment submission actually targets - one definition, used by the store action and
+     * by the Create screen's "N employees" warning (SQA-OBS-INCREMENTS).
+     *
+     * @return list<string>
+     */
+    public function eligibleEmployeeIds(string $scope, array $data): array
+    {
+        return match ($scope) {
+            'single' => [$data['employee_id']],
+            'selected' => array_values($data['employee_ids'] ?? []),
+            // "Everyone" on an increment run means everyone who will still be employed on the
+            // effective date. `Status = Resigned` is written when a resignation is *agreed*, which can
+            // be months before the last day, so the label alone would skip people still on the roster;
+            // the effective date decides. A manual `Inactive`/`Suspended` still opts a person out.
+            default => Employee::query()
+                ->whereIn('status', ['Active', 'On Leave', 'Resigned'])
+                ->whereDoesntHave('resignations', fn ($q) => $q->where('status', 'Approved')->whereDate('last_working_date', '<=', $data['effective_date']))
+                ->orderBy('employee_id')->pluck('employee_id')->all(),
+        };
     }
 
     public function create(array $data, ?int $requesterId): SalaryIncrement

@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils';
 import type { SelectOption } from '../types';
 import { unwrapOptions } from '../Utils/optionsPayload';
 import { AlertCircle, Check, ChevronDown, LoaderCircle, Search, X } from 'lucide-vue-next';
-import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 
 /**
  * Premium searchable dropdown.
@@ -49,6 +49,8 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<{
     'update:modelValue': [value: string | number | (string | number)[] | null];
+    /** The whole option the user picked — for forms that need more than the value (product type, defaults). */
+    select: [option: SelectOption];
 }>();
 
 const root = ref<HTMLElement | null>(null);
@@ -141,6 +143,14 @@ const isSelected = (option: SelectOption): boolean =>
 
 /* --------------------------------- state -------------------------------- */
 
+// E2E BUG-017: remote options used to load only when the dropdown opened, so an edit form's
+// preset id rendered as a raw number ("5") instead of its label. Resolve presets on mount.
+onMounted(() => {
+    if (props.endpoint && values.value.length > 0 && remoteItems.value.length === 0) {
+        void fetchRemote();
+    }
+});
+
 function toggleOpen(force?: boolean) {
     if (props.disabled) return;
 
@@ -184,12 +194,14 @@ function select(option: SelectOption) {
         }
 
         emit('update:modelValue', [...current]);
+        emit('select', option);
 
         if (!props.endpoint) {
             query.value = '';
         }
     } else {
         emit('update:modelValue', option.value);
+        emit('select', option);
         open.value = false;
     }
 }

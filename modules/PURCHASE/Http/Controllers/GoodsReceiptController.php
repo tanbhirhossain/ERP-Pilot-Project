@@ -47,7 +47,23 @@ class GoodsReceiptController extends Controller
     {
         $receipt->load(['vendor', 'warehouse', 'order', 'items.product']);
 
-        return Inertia::render('PURCHASE::Receipts/Show', ['receipt' => $receipt]);
+        // GoodsReceiptService::void refuses a receipt that still has a live bill against it, so
+        // the page must not offer the button then; the user is told what to do first instead.
+        $hasActiveBill = \Modules\PURCHASE\Models\VendorBill::where('receipt_id', $receipt->id)
+            ->whereNotIn('status', ['cancelled'])
+            ->exists();
+
+        return Inertia::render('PURCHASE::Receipts/Show', [
+            'receipt' => $receipt,
+            'hasActiveBill' => $hasActiveBill,
+            'canManage' => (bool) request()->user()?->can('purchase.receipts.manage'),
+            'canPost' => (bool) request()->user()?->can('purchase.receipts.post'),
+            'canVoid' => (bool) request()->user()?->can('purchase.receipts.void'),
+            // Creating a bill / a return is a separate grant from seeing the receipt; without
+            // these the page showed buttons whose routes answered 403.
+            'canBill' => (bool) request()->user()?->can('purchase.bills.manage'),
+            'canReturn' => (bool) request()->user()?->can('purchase.returns.manage'),
+        ]);
     }
 
     public function edit(GoodsReceipt $receipt): Response

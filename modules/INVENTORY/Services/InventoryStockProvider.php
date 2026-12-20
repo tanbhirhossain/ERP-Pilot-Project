@@ -75,6 +75,26 @@ class InventoryStockProvider implements InventoryStockProviderInterface
         }
     }
 
+    public function reverseStock(array $items, string $referenceNo, string $referenceType = 'purchase_receipt_void'): void
+    {
+        foreach ($items as $item) {
+            $this->stockService->move(new StockMoveData(
+                productId: (int) $item['product_id'],
+                variantId: $item['variant_id'] ?? null,
+                warehouseId: (int) $item['warehouse_id'],
+                locationId: $item['location_id'] ?? null,
+                qty: (float) $item['qty'],
+                direction: 'out',
+                unitCost: (float) ($item['unit_cost'] ?? 0),
+                referenceType: $referenceType,
+                referenceNo: $referenceNo,
+                lotNo: $item['lot_no'] ?? null,
+                serialNo: $item['serial_no'] ?? null,
+                reversal: true,
+            ));
+        }
+    }
+
     public function restock(array $items, string $referenceNo, string $referenceType = 'return'): void
     {
         foreach ($items as $item) {
@@ -85,6 +105,7 @@ class InventoryStockProvider implements InventoryStockProviderInterface
                 locationId: $item['location_id'] ?? null,
                 qty: (float) $item['qty'],
                 direction: 'in',
+                uomId: isset($item['uom_id']) ? (int) $item['uom_id'] : null,
                 unitCost: $item['unit_cost'] ?? 0,
                 referenceType: $referenceType,
                 referenceNo: $referenceNo,

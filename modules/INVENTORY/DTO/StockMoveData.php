@@ -18,6 +18,9 @@ final readonly class StockMoveData
         public ?string $lotNo = null,
         public ?string $serialNo = null,
         public ?string $reason = null,
+        // SQA-057: true when this OUT move reverses a specific IN (GRN void) rather than
+        // issuing stock. Reversals relieve value at the receipt's own unit cost.
+        public bool $reversal = false,
     ) {}
 
     public function toArray(): array
@@ -28,7 +31,7 @@ final readonly class StockMoveData
             'qty' => $this->qty, 'direction' => $this->direction, 'uom_id' => $this->uomId,
             'unit_cost' => $this->unitCost, 'reference_type' => $this->referenceType,
             'reference_no' => $this->referenceNo, 'lot_no' => $this->lotNo, 'serial_no' => $this->serialNo,
-            'reason' => $this->reason,
+            'reason' => $this->reason, 'reversal' => $this->reversal,
         ];
     }
 }

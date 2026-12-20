@@ -16,14 +16,26 @@ use Spatie\Permission\Middleware\PermissionMiddleware;
 |
 */
 
+/*
+| The landing must match the user's access: /core needs the dashboard.view
+| permission, so sending everyone there bounced every employee into a 403
+| modal right after login. Staff without it start at their My HR dashboard
+| instead (which renders a NotLinked notice when no employee record exists).
+*/
 Route::get('/', function () {
-    return auth()->check()
+    if (! auth()->check()) {
+        return redirect()->route('login');
+    }
+
+    return auth()->user()->can('dashboard.view')
         ? redirect()->route('core.dashboard')
-        : redirect()->route('login');
+        : redirect()->route('hrm.my.dashboard');
 })->name('home');
 
 Route::get('dashboard', function () {
-    return redirect()->route('core.dashboard');
+    return auth()->user()->can('dashboard.view')
+        ? redirect()->route('core.dashboard')
+        : redirect()->route('hrm.my.dashboard');
 })->middleware(['auth', 'verified'])->name('dashboard');
 
 require __DIR__.'/settings.php';

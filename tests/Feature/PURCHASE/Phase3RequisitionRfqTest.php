@@ -1239,3 +1239,35 @@ test('the requisition picker offers only approved demand with something left to 
 
     $this->getJson(route('purchase.api.options', 'requisitions'))->assertForbidden();
 });
+
+test('budget override cannot approve an unsubmitted draft without an actual budget breach', function () {
+    [$warehouse, $product] = p3rqFixtures();
+    actingAs(p3rqActor());
+    $req = p3rqSvc()->create(p3rqPayload([
+        ['product_id' => $product->id, 'description' => 'Unsubmitted', 'qty' => 1, 'expected_unit_price' => 10],
+    ], $warehouse->id));
+    $approver = p3rqUser(['purchase.requisitions.approve', 'purchase.requisitions.view'], 'Checker');
+    $this->actingAs($approver)->post(route('purchase.requisitions.approve', $req), ['override_budget' => true])
+        ->assertSessionHas('error');
+    expect($req->fresh()->status)->toBe('draft')->and($req->fresh()->reviewed_by)->toBeNull();
+});
+
+test('an over-budget draft override cannot bypass the separate approval policy', function () {
+    [$warehouse, $product] = p3rqFixtures();
+    $account = p3rqAccount('Override gate');
+    p3rqBudget($account, now()->addDays(10)->format('Y-m'), 100.00);
+    actingAs(p3rqActor());
+    $req = p3rqSvc()->create(p3rqPayload([
+        ['product_id' => $product->id, 'description' => 'Controlled', 'qty' => 1, 'expected_unit_price' => 900],
+    ], $warehouse->id, ['account_id' => $account->id, 'need_by' => now()->addDays(10)->toDateString()]));
+    ApprovalPolicy::create([
+        'name' => 'Override policy', 'document_type' => 'purchase_requisition', 'min_amount' => 0,
+        'approver_permission' => 'purchase.requisitions.approve', 'require_segregation' => true,
+        'priority' => 5, 'is_active' => true,
+    ]);
+    $approver = p3rqUser(['purchase.requisitions.approve', 'purchase.requisitions.view'], 'Budget Checker');
+    $this->actingAs($approver)->post(route('purchase.requisitions.approve', $req), ['override_budget' => true])
+        ->assertSessionHas('error');
+    expect($req->fresh()->status)->toBe('draft')
+        ->and(ApprovalRequest::where('document_type', 'purchase_requisition')->where('document_id', $req->id)->where('status', 'pending')->count())->toBe(1);
+});

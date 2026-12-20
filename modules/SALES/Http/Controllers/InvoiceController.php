@@ -12,8 +12,10 @@ use Modules\CORE\Models\Attachment;
 use Modules\CORE\Services\ActivityTimelineService;
 use Modules\CORE\Support\DataTableQuery;
 use Modules\CORE\Support\PaginatedResource;
+use Modules\ACCOUNTS\Models\Bank;
 use Modules\SALES\Models\Invoice;
 use Modules\SALES\Models\Order;
+use Modules\SALES\Models\Payment;
 use Modules\SALES\Requests\StoreInvoiceRequest;
 use Modules\SALES\Services\InvoiceService;
 
@@ -59,6 +61,12 @@ class InvoiceController extends Controller
                 ->where('attachable_id', $invoice->id)
                 ->with('uploader:id,name')->orderByDesc('created_at')->get(),
             'canManageAttachments' => request()->user()->can('sales.invoices.manage'),
+            // The Record-payment panel offers Bank and bKash beside Cash; the server requires a bank
+            // or wallet account for either, so the page needs the same active-bank list the vendor
+            // bill screen already receives - without it those two methods could not be used at all.
+            'paymentAccounts' => request()->user()->can('sales.invoices.manage')
+                ? Bank::active()->whereNotNull('account_id')->orderBy('name')->get(['id', 'name'])->map(fn ($b) => ['value' => $b->id, 'label' => $b->name])
+                : [],
         ]);
     }
 
@@ -109,6 +117,18 @@ class InvoiceController extends Controller
             $this->svc->recordPayment($invoice, $r->only(['amount', 'payment_date', 'method', 'bank_id', 'reference_no']));
 
             return back()->with('success', 'Payment recorded.');
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+    }
+
+    public function voidPayment(Request $r, Payment $payment): RedirectResponse
+    {
+        $r->validate(['reason' => 'required|string|max:500']);
+        try {
+            $this->svc->voidPayment($payment, $r->input('reason'));
+
+            return back()->with('success', "Collection {$payment->payment_no} voided — invoice, receivable and ledger updated.");
         } catch (\DomainException $e) {
             return back()->with('error', $e->getMessage());
         }

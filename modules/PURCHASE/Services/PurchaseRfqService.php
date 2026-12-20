@@ -525,6 +525,7 @@ class PurchaseRfqService
                         ])->all(),
                         [[
                             'product_id' => $c['requisition_item']->product_id,
+                            'uom_id' => $c['line']->uom_id ?? $c['requisition_item']->uom_id,
                             'qty' => $c['qty'],
                             'unit_price' => $c['unit_price'],
                         ]],

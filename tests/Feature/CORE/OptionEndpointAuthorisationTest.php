@@ -92,7 +92,10 @@ function optAuthMatrix(): array
     // 40 since F18: `purchase/requisitions`, the picker that lets a quote round be attached to the demand
     // behind it. It is in the matrix rather than skipped because it filters — only approved requisitions
     // with quantity still outstanding are offered — and a filter is where a leak would happen.
-    expect($rows)->toHaveCount(40, 'the option-type matrix drifted; update this test deliberately');
+    // 41 since the fixed-asset purchase flow: `accounts/asset-categories`, the asset class a bill
+    // line capitalises into. Gated on the asset register plus the bill form grants, and served to
+    // the bill form picker, so it belongs in the matrix with everything else.
+    expect($rows)->toHaveCount(41, 'the option-type matrix drifted; update this test deliberately');
 
     return $rows;
 }
@@ -272,7 +275,13 @@ test('no permission named by an option controller is a phantom', function () {
     // 196 since the cutlist review stage: payroll.cutlists.review joins the vocabulary, gating the
     // review desk (index/show/approve/reopen/adjust). It is deliberately NOT in any option map — the
     // cutlist pages take no pickers — the pin exists so the map audit stays exhaustive.
-    expect($known)->toHaveCount(196, 'the seeded permission vocabulary changed; re-check the option maps against it');
+    // 198 since the Phase-2 approval engine: hrm.approval-chains.view/manage join it, gating the
+    // chain admin API (checked in-controller against the token user). No option endpoint is gated
+    // on them, so the maps below are unchanged.
+    // 200 since Phase-3 team domains: hrm.tasks.manage and hrm.notices.manage join it, gating
+    // work assignment and notice posting (checked in-controller). Again no picker reads them,
+    // so the maps below are unchanged.
+    expect($known)->toHaveCount(200, 'the seeded permission vocabulary changed; re-check the option maps against it');
 
     $phantoms = [];
 

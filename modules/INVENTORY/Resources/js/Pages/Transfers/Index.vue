@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { Pencil, Plus, Trash2, ArrowLeftRight, Eye} from 'lucide-vue-next';
+import { Pencil, Plus, Trash2, ArrowLeftRight, Eye, Ban} from 'lucide-vue-next';
 import { ref } from 'vue';
 
 import AdminLayout from '@core/Layouts/AdminLayout.vue';
@@ -24,6 +24,9 @@ const columns: DataTableColumn[] = [
 const confirmOpen=ref(false), pending=ref<Row|null>(null), processing=ref(false);
 function askDelete(r:Record<string,unknown>){ pending.value=r as unknown as Row; confirmOpen.value=true; }
 function confirmDelete(){ if(!pending.value) return; processing.value=true; router.delete(route('inventory.transfers.destroy',pending.value.id),{preserveScroll:true,onFinish(){processing.value=false;confirmOpen.value=false;pending.value=null;}}); }
+const cancelOpen=ref(false), cancelPending=ref<Row|null>(null), cancelProcessing=ref(false);
+function askCancel(r:Record<string,unknown>){ cancelPending.value=r as unknown as Row; cancelOpen.value=true; }
+function confirmCancel(){ if(!cancelPending.value) return; cancelProcessing.value=true; router.post(route('inventory.transfers.cancel',cancelPending.value.id),{},{preserveScroll:true,onFinish(){cancelProcessing.value=false;cancelOpen.value=false;cancelPending.value=null;}}); }
 function tone(s:string){ if(s==='received') return 'success'; if(s==='in_transit') return 'info'; if(s==='draft') return 'warning'; if(s==='cancelled') return 'danger'; return 'neutral'; }
 </script>
 <template>
@@ -36,9 +39,10 @@ function tone(s:string){ if(s==='received') return 'success'; if(s==='in_transit
       <template #cell-to_warehouse="{row}"><span class="text-sm">{{ row.to_warehouse?.name || '—' }}</span></template>
       <template #cell-status="{row}"><StatusBadge :label="row.status" :tone="tone(row.status)" /></template>
       <template #cell-created_at="{row}"><span class="text-xs text-muted-foreground">{{ formatDate(row.created_at) }}</span></template>
-      <template #cell-actions="{row}"><div class="flex justify-end gap-1"><Link :href="route('inventory.transfers.show',row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent"><Eye class="size-4"/></Link><Link :href="route('inventory.transfers.edit',row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent"><Pencil class="size-4"/></Link><button @click="askDelete(row)" class="size-8 grid place-items-center rounded-md hover:bg-destructive/10 hover:text-destructive"><Trash2 class="size-4"/></button></div></template>
+      <template #cell-actions="{row}"><div class="flex justify-end gap-1"><Link :href="route('inventory.transfers.show',row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent" title="View"><Eye class="size-4"/></Link><Link :href="route('inventory.transfers.edit',row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent" title="Edit"><Pencil class="size-4"/></Link><button v-if="['draft','pending','in_transit'].includes(row.status)" @click="askCancel(row)" class="size-8 grid place-items-center rounded-md hover:bg-destructive/10 hover:text-destructive" title="Cancel"><Ban class="size-4"/></button><button @click="askDelete(row)" class="size-8 grid place-items-center rounded-md hover:bg-destructive/10 hover:text-destructive" title="Delete"><Trash2 class="size-4"/></button></div></template>
     </DataTable>
     <ConfirmDialog v-model:open="confirmOpen" :processing="processing" title="Delete transfer?" :description="`Delete ${pending?.transfer_no}?`" confirm-label="Delete" @confirm="confirmDelete" />
+    <ConfirmDialog v-model:open="cancelOpen" :processing="cancelProcessing" :title="`Cancel ${cancelPending?.transfer_no}?`" :description="cancelPending?.status==='in_transit' ? 'Shipped stock returns to the source warehouse.' : 'This draft transfer will be cancelled.'" confirm-label="Cancel transfer" :danger="true" @confirm="confirmCancel" />
       </PageHeader>
   </AdminLayout>
 </template>

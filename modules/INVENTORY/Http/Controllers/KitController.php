@@ -7,6 +7,8 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Modules\CORE\Support\DataTableQuery;
+use Modules\CORE\Support\PaginatedResource;
 use Modules\INVENTORY\Models\Kit;
 use Modules\INVENTORY\Models\Product;
 use Modules\INVENTORY\Models\Warehouse;
@@ -18,9 +20,21 @@ class KitController extends Controller
 
     public function index(Request $r): Response
     {
-        $q = Kit::with(['product', 'warehouse'])->latest()->paginate(15);
+        // SQA-084 — search/sort/status-filter like every sibling index (was
+        // latest()->paginate(15): ?search=/sort params silently ignored).
+        $dt = DataTableQuery::fromRequest($r, ['kit_no', 'status', 'qty_to_produce', 'total_component_cost', 'created_at'], ['status']);
+        $q = Kit::with(['product:id,name', 'warehouse:id,name']);
+        if ($dt->search !== null) {
+            $s = '%'.$dt->search.'%';
+            $q->where(fn ($w) => $w->where('kit_no', 'like', $s)->orWhere('status', 'like', $s)->orWhereHas('product', fn ($p) => $p->where('name', 'like', $s)));
+        }
+        if ($dt->hasFilter('status')) {
+            $q->where('status', $dt->filter('status'));
+        }
+        $q->orderBy($dt->sort ?? $dt->defaultSort, $dt->direction);
+        $kits = $q->paginate($dt->perPage, ['*'], 'page', $dt->page)->withQueryString();
 
-        return Inertia::render('INVENTORY::Kits/Index', ['kits' => $q]);
+        return Inertia::render('INVENTORY::Kits/Index', ['kits' => PaginatedResource::from($kits)]);
     }
 
     public function create(): Response
@@ -39,7 +53,8 @@ class KitController extends Controller
             'qty_to_produce' => 'required|numeric|min:0.01',
             'notes' => 'nullable|string',
             'items' => 'required|array|min:1',
-            'items.*.component_product_id' => 'required|exists:inventory_products,id',
+            // SQA-081 — the finished product cannot be its own component (self-BOM).
+            'items.*.component_product_id' => 'required|exists:inventory_products,id|different:product_id',
             'items.*.required_qty' => 'required|numeric|min:0.001',
             'items.*.is_optional' => 'nullable|boolean',
         ]);

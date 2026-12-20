@@ -11,7 +11,8 @@ import { useConfirm } from '@core/Composables/useConfirm';
 const { confirm } = useConfirm();
 defineProps<{kit:Kit}>();
 async function complete(id:number){ if(await confirm({ description: 'Complete kitting? Components will be consumed (FIFO) and finished kit produced.', danger: false })) router.post(route('inventory.kits.complete', id)); }
-async function cancel(id:number){ if(await confirm({ description: 'Cancel kit?', danger: true })) router.post(route('inventory.kits.cancel', id)); }
+// SQA-082 — explicit label: the derived "Cancel" collided with the dialog's own dismiss button (Cancel|Cancel|Close).
+async function cancel(id:number){ if(await confirm({ description: 'Cancel kit?', confirmLabel: 'Cancel kit', danger: true })) router.post(route('inventory.kits.cancel', id)); }
 </script>
 <template>
   <AdminLayout :breadcrumbs="[{ title: 'Inventory' }, { title: 'Kits / BOM Production', href: route('inventory.kits.index') }, { title: kit.kit_no }]">

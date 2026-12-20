@@ -2,6 +2,7 @@
 
 namespace Modules\HRM\Services;
 
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Modules\HRM\Models\ChecklistTemplate;
@@ -66,6 +67,9 @@ class MovementService
             if (! $locked->isPending()) {
                 throw new \DomainException('Only Pending can be approved.');
             }
+            if ($locked->created_by && (int) $locked->created_by === (int) auth()->id()) {
+                throw new \DomainException('The requester cannot approve their own movement.');
+            }
             $locked->update(['status' => 'Approved', 'approved_by' => auth()->id(), 'approved_at' => now()]);
             // Apply to employee master
             $emp = Employee::where('employee_id', $locked->employee_id)->firstOrFail();
@@ -83,7 +87,19 @@ class MovementService
             if ((float) $locked->to_salary !== (float) $locked->from_salary && (float) $locked->to_salary > 0) {
                 $latest = EmployeeSalary::where('employee_id', $locked->employee_id)->where('is_current', true)->first();
                 if ($latest) {
-                    $latest->update(['is_current' => false, 'effective_to' => now()->subDay()->toDateString()]);
+                    // Cap the old row at effective − 1 (same rule as approved payroll increments),
+                    // never at "today": capping at today strands a coverage gap whenever the
+                    // movement is future-dated, making the employee unpayable in the gap.
+                    $cap = Carbon::parse($locked->effective_date)->subDay()->toDateString();
+                    $rowStart = $latest->effective_from instanceof \DateTimeInterface
+                        ? $latest->effective_from->format('Y-m-d')
+                        : (string) $latest->effective_from;
+                    if ($rowStart !== '' && $cap < $rowStart) {
+                        throw new \DomainException(
+                            "Movement effective date {$locked->effective_date} predates the current salary row (from {$rowStart}) — refusing to invert salary history."
+                        );
+                    }
+                    $latest->update(['is_current' => false, 'effective_to' => $cap]);
                 }
                 $inc = (float) $locked->increment_amount;
                 $newBasic = $latest ? (float) $latest->basic_salary + $inc * 0.6 : (float) $locked->to_salary * 0.6;

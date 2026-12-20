@@ -2,6 +2,8 @@
 import { Head, Link, router } from '@inertiajs/vue3';
 import { Pencil, Plus, Trash2 } from 'lucide-vue-next';
 import { ref } from 'vue';
+import { useAcl } from '@core/Composables/useAcl';
+const { can } = useAcl();
 
 import AdminLayout from '@core/Layouts/AdminLayout.vue';
 import PageHeader from '@core/Components/PageHeader.vue';
@@ -27,7 +29,7 @@ function confirmDelete(){ if(!pending.value) return; processing.value=true; rout
 <template>
   <AdminLayout :breadcrumbs="[{title:'HRM'},{title:'Designations'}]">
     <Head title="Designations"/>
-    <PageHeader title="Designations" description="Manage job titles & grades." :icon="Pencil" :actions="[{ label:'New Designation', route:'hrm.designations.create', icon: Plus }]">
+    <PageHeader title="Designations" description="Manage job titles & grades." :icon="Pencil" :actions="can('hrm.designations.manage') ? [{ label:'New Designation', route:'hrm.designations.create', icon: Plus }] : []">
     <DataTable route-name="hrm.designations.index" title="Designations" :columns="columns" :rows="designations.data" :meta="designations.meta">
       <template #cell-name="{row}"><span class="font-semibold">{{ row.name }}</span></template>
       <template #cell-code="{row}"><span class="text-sm text-muted-foreground">{{ row.code || '—' }}</span></template>
@@ -35,7 +37,7 @@ function confirmDelete(){ if(!pending.value) return; processing.value=true; rout
       <template #cell-grade="{row}"><span class="text-sm">{{ row.grade || '—' }}</span></template>
       <template #cell-is_active="{row}"><span class="px-2 py-0.5 rounded-full text-xs font-medium" :class="row.is_active?'bg-emerald-500/10 text-emerald-600':'bg-zinc-500/10 text-zinc-600'">{{ row.is_active?'Active':'Inactive' }}</span></template>
       <template #cell-created_at="{row}"><span class="text-sm text-muted-foreground">{{ formatDate(row.created_at) }}</span></template>
-      <template #cell-actions="{row}"><div class="flex justify-end gap-1"><Link :href="route('hrm.designations.edit',row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent"><Pencil class="size-4"/></Link><button @click="askDelete(row)" class="size-8 grid place-items-center rounded-md hover:bg-destructive/10 hover:text-destructive"><Trash2 class="size-4"/></button></div></template>
+      <template #cell-actions="{row}"><div v-if="can('hrm.designations.manage')" class="flex justify-end gap-1"><Link :href="route('hrm.designations.edit',row.id)" class="size-8 grid place-items-center rounded-md hover:bg-accent" title="Edit"><Pencil class="size-4"/></Link><button @click="askDelete(row)" class="size-8 grid place-items-center rounded-md hover:bg-destructive/10 hover:text-destructive" title="Delete"><Trash2 class="size-4"/></button></div></template>
     </DataTable>
     <ConfirmDialog v-model:open="confirmOpen" :processing="processing" title="Delete designation?" :description="`Delete ${pending?.name}?`" confirm-label="Delete" @confirm="confirmDelete"/>
       </PageHeader>

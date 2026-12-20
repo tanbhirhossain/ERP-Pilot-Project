@@ -9,7 +9,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\LazyCollection;
 use Illuminate\Validation\ValidationException;
 use Modules\HRM\Models\Employee\Employee;
-use Modules\HRM\Models\Employee\EmployeeResignation;
 use Modules\HRM\Models\Employee\EmployeeSalary;
 use Modules\HRM\Services\EmployeeService;
 use Modules\PAYROLL\DTO\EmployeePayrollData;
@@ -99,7 +98,7 @@ final class HrmEmployeePayrollDataProvider implements EmployeePayrollDataProvide
      * agreeing, which `PayrollSalarySheetService::release()` also depends on.
      *
      * Payrollable = a salary row overlaps the period, OR rate continuation is allowed for that employee
-     * (they have at least one salary record anywhere and no punishable HRM policy) — which is exactly the
+     * (they have at least one salary record anywhere and an explicitly non-punishable HRM policy) — which is exactly the
      * condition `mapEmployee()` uses to decide between "pay at the nearest known rate" and "stop".
      */
     private function payrollable(string $periodStart, string $periodEnd): Closure
@@ -109,7 +108,7 @@ final class HrmEmployeePayrollDataProvider implements EmployeePayrollDataProvide
                 ->where(fn ($o) => $o->whereNull('effective_from')->orWhereDate('effective_from', '<=', $periodEnd))
                 ->where(fn ($o) => $o->whereNull('effective_to')->orWhereDate('effective_to', '>=', $periodStart)))
                 ->orWhere(fn ($o) => $o->whereHas('salaries')
-                    ->whereDoesntHave('policy', fn ($p) => $p->where('is_punishable', true)));
+                    ->whereHas('policy', fn ($p) => $p->where('is_punishable', false)));
         });
     }
 
@@ -126,6 +125,7 @@ final class HrmEmployeePayrollDataProvider implements EmployeePayrollDataProvide
             ->whereIn('status', self::EMPLOYABLE)
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('employee_resignations as er')->whereColumn('er.employee_id', 'employees.employee_id')->where('er.status', 'Approved')->whereDate('er.last_working_date', '<=', $periodEnd))
             ->where(fn ($q) => $q->where('is_active', true)->orWhere($this->servingNotice($periodEnd)))
+            ->where(fn ($q) => $q->whereNull('joining_date')->orWhereDate('joining_date', '<=', $periodEnd))
             ->whereNot($this->payrollable($periodStart, $periodEnd))
             ->with(['department:id,name', 'salaries' => fn ($q) => $q->select('employee_id', 'basic_salary', 'gross_salary', 'effective_from', 'effective_to')->orderBy('effective_from')])
             ->orderBy('employee_id')

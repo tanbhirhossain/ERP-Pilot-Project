@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router} from '@inertiajs/vue3';
+import { Head, router, usePage} from '@inertiajs/vue3';
 import { ref, reactive } from 'vue';
 import AdminLayout from '@core/Layouts/AdminLayout.vue';
 import { Button } from '@/components/ui/button';
@@ -9,7 +9,8 @@ import { Timer } from 'lucide-vue-next';
 import Pagination from '@core/Components/Pagination.vue';
 import StaticTable from '@core/Components/StaticTable.vue';
 defineProps<{ policies:any }>();
-const showCreate=ref(false);
+const page=usePage();
+const showCreate=ref(Object.keys((page.props as any).errors??{}).length>0);
 const form=reactive({name:'Standard OT Policy 2026',employment_type:'All',max_ot_hours_daily:3,max_ot_hours_monthly:36,ot_rate_multiplier:1,holiday_ot_rate:2,extra_duty_rate:1,requires_approval:true,approval_levels:1});
 function create(){ router.post(route('hrm.overtime-policies.store'), form as any, {onSuccess:()=> showCreate.value=false}); }
 function toggle(id:number){ router.post(route('hrm.overtime-policies.toggle', id)); }
@@ -21,6 +22,10 @@ function seed(){ router.post(route('hrm.overtime-policies.seed')); }
     <div class="max-w-6xl mx-auto space-y-6">
       <div class="flex items-center justify-between"><div><h1 class="text-2xl font-bold flex items-center gap-2"><Timer class="size-6 text-primary"/> Overtime Policies</h1><p class="text-sm text-muted-foreground">Caps (daily/monthly), multipliers (normal/holiday/extra duty), approval tiers. Guard-rail before <code>roster_overtimes</code> can be approved and paid.</p></div><div class="flex gap-2"><Button variant="outline" @click="seed">Seed Default</Button><Button @click="showCreate=!showCreate" class="bg-primary">{{ showCreate?'Close':'+ New Policy' }}</Button></div></div>
       <div v-if="showCreate" class="bg-card border rounded-xl p-5 space-y-4">
+        <div v-if="Object.keys((page.props as any).errors??{}).length" class="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
+          <p class="font-semibold">Please fix the following:</p>
+          <ul class="ml-4 list-disc"><li v-for="(msg,key) in (page.props as any).errors" :key="key">{{ msg }}</li></ul>
+        </div>
         <div class="grid md:grid-cols-3 gap-4">
           <div class="space-y-1"><Label>Name *</Label><Input v-model="form.name"/></div>
           <div class="space-y-1"><Label>Employment Type</Label><Input v-model="form.employment_type" placeholder="All / Permanent"/></div>

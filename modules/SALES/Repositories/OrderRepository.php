@@ -88,7 +88,9 @@ class OrderRepository implements OrderRepositoryInterface
         $pref = config('sales.code.order_prefix', 'SO-');
 
         return DB::transaction(function () use ($pref, $pad): string {
-            $last = Order::where('order_no', 'like', $pref.'%')->lockForUpdate()->orderByDesc('id')->value('order_no');
+            // SQA-089/090 — the unique number must see trashed rows too: without withTrashed the
+            // generator reissues a deleted latest number and every create 500s (SO-00006, QT-00005).
+            $last = Order::withTrashed()->where('order_no', 'like', $pref.'%')->lockForUpdate()->orderByDesc('id')->value('order_no');
             $n = $last ? ((int) substr($last, strlen($pref)) + 1) : 1;
 
             return $pref.str_pad((string) $n, $pad, '0', STR_PAD_LEFT);

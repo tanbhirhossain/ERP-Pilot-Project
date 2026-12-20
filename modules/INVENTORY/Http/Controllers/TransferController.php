@@ -100,8 +100,13 @@ class TransferController extends Controller
 
     public function cancel(Request $r, Transfer $transfer): RedirectResponse
     {
-        $this->svc->cancel($transfer, $r->input('reason'));
+        // SQA-077 — same graceful DomainException handling as ship()/receive().
+        try {
+            $this->svc->cancel($transfer, $r->input('reason'));
 
-        return back()->with('success', 'Transfer cancelled.');
+            return back()->with('success', 'Transfer cancelled.');
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
     }
 }

@@ -52,10 +52,16 @@ final class PayrollLoanController extends Controller
     /** The register: one row per advance, with the schedule behind it summarised on the row. */
     public function register(Request $request, PayrollLoanService $loans, EmployeePayrollDataProviderInterface $employees): Response
     {
+        $allowedSorts = ['id', 'employee_id', 'principal_amount', 'installment_count', 'first_due_date', 'status', 'created_at'];
+        $sort = $request->input('sort');
+        $sort = in_array($sort, $allowedSorts, true) ? $sort : null;
+        $dir = strtolower((string) $request->input('dir', 'desc')) === 'asc' ? 'asc' : 'desc';
         $page = $loans->paginate([
             'status' => $request->input('filters.status', $request->input('status')),
             'employee_id' => $request->input('filters.employee_id'),
             'search' => $request->input('search'),
+            'sort' => $sort,
+            'dir' => $dir,
         ], $request->integer('per_page', 25));
         $page->getCollection()->transform(fn ($loan) => array_merge($loan->toArray(), [
             'employee_name' => $loan->employee?->full_name,

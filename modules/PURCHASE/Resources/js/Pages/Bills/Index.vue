@@ -1,16 +1,17 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { Head, Link } from '@inertiajs/vue3';
-import { FileText, Plus, Eye } from 'lucide-vue-next';
+import { Head, Link, router } from '@inertiajs/vue3';
+import { FileText, Plus, Eye, Building2, Trash2 } from 'lucide-vue-next';
 import AdminLayout from '@core/Layouts/AdminLayout.vue';
 import PageHeader from '@core/Components/PageHeader.vue';
 import DataTable, { type DataTableColumn } from '@core/Components/DataTable.vue';
 import StatusBadge from '@core/Components/StatusBadge.vue';
+import { confirmDialog } from '@core/Composables/useConfirm';
 
 import { formatCurrency, formatDate } from '@core/Utils/format';
 
 const props = defineProps<{ orders?: any, receipts?: any, bills?: any }>();
-const data = props.orders ?? props.receipts ?? props.bills;
+const data = computed(() => props.orders ?? props.receipts ?? props.bills);
 
 /*
  * A payable list has to answer three questions on one line:
@@ -31,7 +32,7 @@ const columns: DataTableColumn[] = [
   { key: 'actions', label: '', align: 'right', exportable: false, width: '4.5rem' },
 ];
 
-const rows = computed(() => (data?.data ?? []) as any[]);
+const rows = computed(() => (data.value?.data ?? []) as any[]);
 
 const totals = computed(() => {
   const list = rows.value;
@@ -46,6 +47,11 @@ const totals = computed(() => {
   };
 });
 
+// SQA-066 — draft bills can be deleted (repository guards draft-only; posted bills void instead).
+async function askDelete(row: any) {
+  if (!await confirmDialog({ title: `Delete ${row.bill_no}?`, description: 'The draft and its lines are removed. This cannot be undone.', confirmLabel: 'Delete', danger: true })) return;
+  router.delete(route('purchase.bills.destroy', row.id));
+}
 function tone(status: string) {
   if (['posted', 'paid', 'received', 'confirmed'].includes(status)) return 'success';
   if (['draft', 'partially_paid', 'partial'].includes(status)) return 'warning';
@@ -75,7 +81,7 @@ function daysOverdue(due: string | null | undefined): number | null {
       title="Vendor Bills"
       description="AP • GRN → Bill posted = AP 2100 Cr • Payment clears AP"
       :icon="FileText"
-      :actions="[{ label: 'New Vendor Bill', route: 'purchase.bills.create', icon: Plus }]"
+      :actions="[{ label: 'New Vendor Bill', route: 'purchase.bills.create', icon: Plus }, { label: 'New Asset Purchase', route: 'purchase.bills.create_asset', icon: Building2 }]"
     >
       <DataTable
         route-name="purchase.bills.index"
@@ -141,6 +147,7 @@ function daysOverdue(due: string | null | undefined): number | null {
         </template>
 
         <template #cell-actions="{ row }">
+          <div class="flex justify-end gap-1">
           <Link
             :href="route('purchase.bills.show', row.id)"
             class="hover:bg-accent grid size-8 place-items-center rounded-md"
@@ -148,6 +155,16 @@ function daysOverdue(due: string | null | undefined): number | null {
           >
             <Eye class="size-4" />
           </Link>
+          <button
+            v-if="row.status === 'draft'"
+            @click="askDelete(row)"
+            class="grid size-8 place-items-center rounded-md hover:bg-destructive/10 hover:text-destructive"
+            :aria-label="`Delete bill ${row.bill_no}`"
+            title="Delete"
+          >
+            <Trash2 class="size-4" />
+          </button>
+          </div>
         </template>
       </DataTable>
 

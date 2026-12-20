@@ -100,6 +100,8 @@ class LandedCostService
                 $allocations[] = $alloc;
             }
             // Apply to inventory: adjust unit_cost of FIFO layer / stock
+            // How much of the landed cost the shelf can absorb: only the units still on hand.
+            $capitalised = 0.0;
             if (app()->bound(InventoryStockProviderInterface::class)) {
                 // For each allocation, we need to adjust the FIFO layer's unit_cost and stock avg_cost
                 // Approach: create adjustment stock move with difference? Simpler: directly update fifo_layer unit_cost and stock
@@ -128,16 +130,18 @@ class LandedCostService
                         $layer->increment('total_cost', (float) $alloc->allocated_cost * ((float) $layer->qty_remaining / (float) $alloc->qty));
                     }
                     if ($stock) {
-                        // increase stock total_value by allocated cost proportional to remaining / original qty
-                        // If stock qty == receipt qty (fresh GRN), just add full allocated
-                        // Otherwise proportional to (remaining / original)
-                        $remainingRatio = $stock->qty_on_hand > 0 ? min(1, (float) $stock->qty_on_hand / (float) $alloc->qty) : 0;
-                        // For simplicity, if allocation is recent and stock originated from this GRN, full amount; else proportional
-                        $addValue = (float) $alloc->allocated_cost * max(0.1, $remainingRatio);
-                        // Ensure we don't over-add if stock has been partially consumed, use remainingRatio
+                        // Only the units still on the shelf can carry the landed cost. The rest were sold
+                        // at the old cost, so their share is a COGS true-up, not stock value. The old
+                        // code added max(0.1, remaining ratio) to the stock and journalled the FULL
+                        // amount to Inventory: after 15 of 20 units sold, a 1,000 freight bill put
+                        // 1,000 in the GL and 250 on the shelf, so GL 1200 drifted 750 from the stock
+                        // valuation. A 10% floor also credited value that no longer existed.
+                        $remainingRatio = $stock->qty_on_hand > 0 ? min(1, max(0, (float) $stock->qty_on_hand / (float) $alloc->qty)) : 0.0;
+                        $addValue = round((float) $alloc->allocated_cost * $remainingRatio, 2);
                         $stock->increment('total_value', $addValue);
                         $stock->avg_cost = $stock->qty_on_hand > 0 ? (float) $stock->total_value / (float) $stock->qty_on_hand : $stock->avg_cost;
                         $stock->save();
+                        $capitalised = round($capitalised + $addValue, 2);
                     }
                 }
             }
@@ -150,7 +154,14 @@ class LandedCostService
                 // Stock value was already incremented above, so the journal is not optional.
                 $invId = ChartOfAccounts::requireId($posting, $invCode, $purpose);
                 $lines = [];
-                $lines[] = new JournalLineData(accountId: $invId, debit: $totalLanded, description: "Landed cost {$lc->lc_no} → Inventory ({$receipt->receipt_no})");
+                $lines[] = new JournalLineData(accountId: $invId, debit: $capitalised, description: "Landed cost {$lc->lc_no} → Inventory ({$receipt->receipt_no})");
+                // The share of units already sold is a cost true-up against COGS: the stock only took
+                // the capitalised part, so the journal has to match it leg for leg.
+                $toCogs = round($totalLanded - $capitalised, 2);
+                if ($toCogs > 0) {
+                    $cogsId = ChartOfAccounts::requireId($posting, config('accounts.defaults.cogs_code', '5001'), $purpose);
+                    $lines[] = new JournalLineData(accountId: $cogsId, debit: $toCogs, description: "Landed cost {$lc->lc_no} — COGS true-up for units already sold ({$receipt->receipt_no})");
+                }
                 foreach ($lc->lines as $cl) {
                     // The old chain ended in `?? $invId`, which credited Inventory for the cost it
                     // had just debited — the journal netted to zero, capitalised nothing, and the

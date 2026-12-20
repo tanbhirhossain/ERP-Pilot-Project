@@ -47,18 +47,10 @@ final class DataTableQuery
         string $defaultSort = 'created_at',
         string $defaultDirection = 'desc',
     ): self {
-        $rules = [
-            'search' => ['nullable', 'string', 'max:255'],
-            'dir' => ['nullable', 'in:asc,desc'],
-            'page' => ['nullable', 'integer', 'min:1'],
-            'per_page' => ['nullable', 'integer', 'min:1', 'max:'.self::MAX_PER_PAGE],
-        ];
-
-        if ($allowedSorts !== []) {
-            $rules['sort'] = ['nullable', 'string', 'in:'.implode(',', $allowedSorts)];
-        }
-
-        $request->validate($rules);
+        // Never throw on harmless table params: an invalid sort/dir/page must
+        // degrade to the default view, not 302 the user away (SQA-036).
+        // The constructor call below already allowlists sort, clamps the
+        // direction/page/per-page, and trims + truncates search.
 
         $filters = [];
         foreach ((array) $request->input('filters', []) as $key => $value) {

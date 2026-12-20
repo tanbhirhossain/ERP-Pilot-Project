@@ -46,14 +46,30 @@ class UomRepository implements UomRepositoryInterface
 
     public function create(array $data): Uom
     {
-        return Uom::create($data);
+        return Uom::create($this->withFactor($data));
     }
 
     public function update(Uom $uom, array $data): Uom
     {
-        $uom->update($data);
+        $uom->update($this->withFactor($data));
 
         return $uom;
+    }
+
+    /**
+     * A base unit carries no conversion factor: the form's own label says leave it empty, and
+     * the column is NOT NULL with a default of 1. $data['conversion_factor'] may be null
+     * here (ConvertEmptyStringsToNull turns the blank field into one) — the INSERT then carries
+     * an explicit NULL instead of falling back to the column default, which SQLite refuses with
+     * a NOT NULL constraint failure (500 on the very first UOM anyone creates). Snapshot 1.
+     */
+    private function withFactor(array $data): array
+    {
+        if (array_key_exists('conversion_factor', $data) && $data['conversion_factor'] === null) {
+            $data['conversion_factor'] = 1;
+        }
+
+        return $data;
     }
 
     public function delete(Uom $uom): void

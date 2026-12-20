@@ -22,6 +22,12 @@ class PosSaleRequest extends FormRequest
         // applies the same rule per row from the row's own array — see `PosOfflineSyncService`.
         $rules['customer_id'][] = Rule::requiredIf(fn (): bool => $this->input('payment_method') === 'due');
 
+        // The electronic tender's reference, required for the methods whose money can
+        // only be reconciled against it. Same shape as customer_id: a sibling-field rule
+        // that cannot live in the static rowRules() list, so it is applied here where $this
+        // is available. The offline sync applies the same rule from the row's own array.
+        $rules['transaction_ref'][] = Rule::requiredIf(fn (): bool => in_array($this->input('payment_method'), ['bank', 'bkash', 'card', 'split'], true));
+
         return $rules;
     }
 
@@ -46,6 +52,11 @@ class PosSaleRequest extends FormRequest
             'customer_name' => ['nullable', 'string', 'max:255'],
             'payment_method' => ['required', 'in:cash,bank,bkash,card,split,due'],
             'bank_id' => ['nullable', 'exists:acc_banks,id'],
+            // The electronic tender's own reference — the bKash transaction id, the bank slip
+            // number, the card authorisation. Required for the methods whose money can only be
+            // reconciled against it; open for cash and credit. The sync path validates rows
+            // through `rowRules()`, so this rule covers the offline queue as well.
+            'transaction_ref' => ['nullable', 'string', 'max:100'],
             'cash_amount' => ['nullable', 'numeric', 'min:0'],
             'bank_amount' => ['nullable', 'numeric', 'min:0'],
             // Part payment on a credit sale, and the note handed over for change. Both are clamped
@@ -60,8 +71,14 @@ class PosSaleRequest extends FormRequest
              * Sell twice over a slow network is one sale, not two. That is not a nicety: before this,
              * the only thing standing between an impatient cashier and a double charge was the button's
              * own disabled state, which a 3-second response reliably outruns.
+             *
+             * Shaped as `string`, not `uuid`: tills served over plain HTTP have no
+             * `crypto.randomUUID`, so they queue tickets under `t-<millis>-<rand>` references — and
+             * those tickets are money already in a drawer. Refusing them at validation would orphan
+             * real sales with "The client ref field must be a valid UUID". New refs are still UUIDs
+             * (see `offline/clientRef.ts`); the column is `string(36)`, hence the only bound left.
              */
-            'client_ref' => ['nullable', 'uuid'],
+            'client_ref' => ['nullable', 'string', 'max:36'],
             'items' => ['required', 'array', 'min:1', 'max:50'],
             'items.*.product_id' => ['required', 'exists:inventory_products,id'],
             'items.*.variant_id' => ['nullable', 'exists:inventory_product_variants,id'],

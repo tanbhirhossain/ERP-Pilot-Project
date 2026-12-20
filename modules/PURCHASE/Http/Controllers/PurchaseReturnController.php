@@ -49,14 +49,19 @@ class PurchaseReturnController extends Controller
     {
         $return->load(['vendor', 'warehouse', 'order', 'receipt', 'bill', 'items.product', 'journal']);
 
-        return Inertia::render('PURCHASE::Returns/Show', ['return' => $return]);
+        return Inertia::render('PURCHASE::Returns/Show', [
+            'ret' => $return,
+            // A return page offered Edit/Post/Void to every viewer; the routes demand these grants.
+            'canManage' => (bool) request()->user()?->can('purchase.returns.manage'),
+            'canPost' => (bool) request()->user()?->can('purchase.returns.post'),
+        ]);
     }
 
     public function edit(PurchaseReturn $return): Response
     {
         $return->load('items');
 
-        return Inertia::render('PURCHASE::Returns/Edit', ['return' => $return]);
+        return Inertia::render('PURCHASE::Returns/Edit', ['ret' => $return]);
     }
 
     public function update(PurchaseReturnRequest $r, PurchaseReturn $return): RedirectResponse
@@ -87,6 +92,18 @@ class PurchaseReturnController extends Controller
             $this->svc->post($return);
 
             return back()->with('success', "Return {$return->return_no} posted — stock OUT & AP debit note.");
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+    }
+
+    // SQA-070 — void a posted return (stock back IN, AP journal voided, vendor balance restored).
+    public function void(PurchaseReturn $return): RedirectResponse
+    {
+        try {
+            $this->svc->void($return);
+
+            return back()->with('success', "Return {$return->return_no} voided — stock restored & AP debit reversed.");
         } catch (\DomainException $e) {
             return back()->with('error', $e->getMessage());
         }

@@ -14,7 +14,13 @@ class PosRepository implements PosRepositoryInterface
 {
     public function sessionsPaginate(DataTableQuery $dt): LengthAwarePaginator
     {
-        return PosSession::with(['warehouse', 'opener'])->latest()->paginate($dt->perPage, ['*'], 'page', $dt->page)->withQueryString();
+        $q = PosSession::with(['warehouse', 'opener'])->latest();
+        if ($dt->search) {
+            $needle = '%'.addcslashes(trim((string) $dt->search), '%_').'%';
+            $q->where('session_no', 'like', $needle);
+        }
+
+        return $q->paginate($dt->perPage, ['*'], 'page', $dt->page)->withQueryString();
     }
 
     public function salesPaginate(DataTableQuery $dt): LengthAwarePaginator
@@ -46,6 +52,11 @@ class PosRepository implements PosRepositoryInterface
             $data['session_no'] = $this->nextSessionNo();
             $data['opened_by'] = auth()->id();
             $data['status'] = 'open';
+            // Set opened_at in app time, not the column default: the migration's
+            // useCurrent() writes SQLite's CURRENT_TIMESTAMP (UTC) while closed_at comes
+            // from PHP (Asia/Dhaka). A drawer opened 12:02 was closed 18:03 - six hours
+            // that never happened - and day-based reports filed the session on the wrong day.
+            $data['opened_at'] = $data['opened_at'] ?? now();
 
             return PosSession::create($data);
         });
@@ -121,7 +132,7 @@ class PosRepository implements PosRepositoryInterface
         $pref = config('sales.code.pos_prefix', 'POS-');
 
         return DB::transaction(function () use ($pref, $pad): string {
-            $last = PosSale::where('pos_no', 'like', $pref.'%')->lockForUpdate()->orderByDesc('id')->value('pos_no');
+            $last = PosSale::withTrashed()->where('pos_no', 'like', $pref.'%')->lockForUpdate()->orderByDesc('id')->value('pos_no');
             $n = $last ? ((int) substr($last, strlen($pref)) + 1) : 1;
 
             return $pref.str_pad((string) $n, $pad, '0', STR_PAD_LEFT);

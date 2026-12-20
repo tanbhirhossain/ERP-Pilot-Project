@@ -54,7 +54,7 @@ class CountController extends Controller
     public function store(Request $r): RedirectResponse
     {
         $data = $r->validate(['warehouse_id' => 'required|exists:inventory_warehouses,id', 'notes' => 'nullable|string|max:2000']);
-        $count = StockCount::create(['count_no' => 'CNT-'.str_pad((string) (StockCount::max('id') + 1), 5, '0', STR_PAD_LEFT), 'warehouse_id' => $data['warehouse_id'], 'status' => 'draft', 'notes' => $data['notes'] ?? null, 'created_by' => $r->user()?->id]);
+        $count = StockCount::create(['count_no' => 'CNT-'.str_pad((string) (StockCount::max('id') + 1), 5, '0', STR_PAD_LEFT), 'warehouse_id' => $data['warehouse_id'], 'status' => 'draft', 'count_date' => now()->toDateString(), 'notes' => $data['notes'] ?? null, 'created_by' => $r->user()?->id]);
 
         return redirect()->route('inventory.counts.show', $count->id)->with('success', "Count {$count->count_no} created.");
     }

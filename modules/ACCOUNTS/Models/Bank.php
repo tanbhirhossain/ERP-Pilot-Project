@@ -28,6 +28,11 @@ class Bank extends Model
         return $this->hasMany(BankTransaction::class, 'bank_id');
     }
 
+    public function statements(): HasMany
+    {
+        return $this->hasMany(BankStatement::class, 'bank_id');
+    }
+
     public function scopeActive($q)
     {
         return $q->where('is_active', true);

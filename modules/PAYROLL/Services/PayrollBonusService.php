@@ -23,17 +23,82 @@ final class PayrollBonusService
         return FestivalBonusPolicy::query()->latest('id')->get();
     }
 
-    public function recentRuns(int $perPage = 25, ?string $search = null): LengthAwarePaginator
+    /**
+     * Sort keys the runs table may use. `period` is not a column: the screen shows pay_year and
+     * pay_month as one cell, so the key expands to both (SQA-OBS-BONUS).
+     */
+    public const RUN_SORTS = [
+        'period' => ['pay_year', 'pay_month'],
+        'employee_count' => ['employee_count'],
+        'total_amount' => ['total_amount'],
+        'status' => ['status'],
+    ];
+
+    public function recentRuns(int $perPage = 25, ?string $search = null, ?string $sort = null, string $dir = 'desc'): LengthAwarePaginator
     {
-        return FestivalBonusRun::query()->with('policy:id,name')->withCount('items')->when($search, function ($q) use ($search): void {
-            $needle = '%'.addcslashes(trim($search), '%_').'%';
-            $q->where(fn ($g) => $g->where('pay_year', 'like', $needle)->orWhereHas('policy', fn ($p) => $p->where('name', 'like', $needle)));
-        })->latest('id')->paginate(min(100, max(1, $perPage)))->withQueryString();
+        $columns = $sort !== null && isset(self::RUN_SORTS[$sort]) ? self::RUN_SORTS[$sort] : null;
+        $dir = strtolower($dir) === 'asc' ? 'asc' : 'desc';
+
+        return FestivalBonusRun::query()
+            ->with('policy:id,name')
+            ->withCount('items')
+            ->when($search, function ($q) use ($search): void {
+                $needle = '%'.addcslashes(trim($search), '%_').'%';
+                $q->where(fn ($g) => $g->where('pay_year', 'like', $needle)->orWhereHas('policy', fn ($p) => $p->where('name', 'like', $needle)));
+            })
+            ->when($columns, function ($q) use ($columns, $dir): void {
+                foreach ($columns as $column) {
+                    $q->orderBy($column, $dir);
+                }
+            })
+            ->latest('id')
+            ->paginate(min(100, max(1, $perPage)))
+            ->withQueryString();
     }
 
     public function savePolicy(array $data): FestivalBonusPolicy
     {
         return FestivalBonusPolicy::query()->create($data);
+    }
+
+    /** @param  array<string, mixed>  $data */
+    public function updatePolicy(FestivalBonusPolicy $policy, array $data): FestivalBonusPolicy
+    {
+        // Amounts already generated are snapshotted per item, so an edit changes future runs only.
+        $policy->update($data);
+
+        return $policy->refresh();
+    }
+
+    /**
+     * A policy that has ever produced a run cannot be deleted: festival_bonus_runs holds a
+     * restrictOnDelete foreign key, and a released run is a ledger posting. Deactivate it instead.
+     */
+    public function policyRunCount(FestivalBonusPolicy $policy): int
+    {
+        return FestivalBonusRun::query()->where('festival_bonus_policy_id', $policy->id)->count();
+    }
+
+    public function deletePolicy(FestivalBonusPolicy $policy): void
+    {
+        if ($this->policyRunCount($policy) > 0) {
+            throw new \DomainException('This policy already has bonus runs and cannot be deleted; deactivate it instead.');
+        }
+
+        $policy->delete();
+    }
+
+    /**
+     * Only an unreleased run may be deleted. A released run is money owed and has a ledger posting;
+     * a generated run is a draft payout whose items can simply be recalculated or discarded.
+     */
+    public function deleteRun(FestivalBonusRun $run): void
+    {
+        if ($run->status === 'released') {
+            throw new \DomainException('A released bonus run is a payout already in the ledger and cannot be deleted.');
+        }
+
+        $run->delete();
     }
 
     public function release(FestivalBonusRun $run, ?int $actorId): FestivalBonusRun

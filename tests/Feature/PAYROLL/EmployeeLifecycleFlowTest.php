@@ -3,19 +3,30 @@
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
+use Modules\ACCOUNTS\Models\Account;
+use Modules\ACCOUNTS\Models\Bank;
+use Modules\ACCOUNTS\Models\FiscalYear;
 use Modules\CORE\Database\Seeders\SuperAdminSeeder;
 use Modules\CORE\Models\User;
 use Modules\HRM\Models\Attendance\AttendanceDaily;
+use Modules\HRM\Models\Department;
+use Modules\HRM\Models\Designation;
 use Modules\HRM\Models\Employee\Employee;
+use Modules\HRM\Models\Employee\EmployeeResignation;
 use Modules\HRM\Models\Leave\LeaveType;
 use Modules\HRM\Models\Roster\RosterShift;
 use Modules\HRM\Services\Attendance\AttendanceDayReconciliationService;
-use Modules\HRM\Services\Attendance\AttendanceProcessingService;
 use Modules\PAYROLL\Actions\ProcessMonthlyPayrollBatchAction;
+use Modules\PAYROLL\Models\PayrollBankAdvice;
+use Modules\PAYROLL\Models\PayrollCutlist;
+use Modules\PAYROLL\Models\PayrollLoan;
+use Modules\PAYROLL\Models\PayrollLoanInstallment;
 use Modules\PAYROLL\Models\PayrollSalarySheet;
 use Modules\PAYROLL\Models\PayrollSlip;
-use Modules\PAYROLL\Services\PayrollSalarySheetService;
-use Modules\PAYROLL\Services\ProvidentFundService;
+use Modules\PAYROLL\Models\SalaryIncrement;
+use Modules\PAYROLL\Services\HRM\HrmAttendancePayrollDataProvider;
+use Modules\PAYROLL\Services\HRM\HrmEmployeePayrollDataProvider;
+use Modules\PAYROLL\Services\PayrollSettingsService;
 
 /*
  * `travelTo()` freezes the clock for the whole application, and nothing puts it back on its own —
@@ -30,7 +41,7 @@ afterEach(function (): void {
     // afterwards covers a test that set the clock by hand.
     $this->travelBack();
     Carbon::setTestNow(null);
-    \Illuminate\Support\Carbon::setTestNow(null);
+    Illuminate\Support\Carbon::setTestNow(null);
 });
 
 /**
@@ -111,11 +122,11 @@ function lifecycleBoot(): User
 /** One project bank, because a BEFTN advice refuses to be generated without one. */
 function lifecycleBank(): void
 {
-    if (\Modules\ACCOUNTS\Models\Bank::query()->exists()) {
+    if (Bank::query()->exists()) {
         return;
     }
 
-    $ledger = \Modules\ACCOUNTS\Models\Account::query()->create([
+    $ledger = Account::query()->create([
         'code' => '100777',
         'name' => 'Lifecycle disbursement bank',
         'account_type' => 'asset',
@@ -123,7 +134,7 @@ function lifecycleBank(): void
         'is_active' => true,
     ]);
 
-    \Modules\ACCOUNTS\Models\Bank::query()->create([
+    Bank::query()->create([
         'account_id' => $ledger->id,
         'name' => 'Lifecycle disbursement bank',
         'code' => 'LIFE-BANK',
@@ -139,11 +150,11 @@ function lifecycleBank(): void
 
 function lifecycleFiscalYear(int $year = 2026): void
 {
-    if (\Modules\ACCOUNTS\Models\FiscalYear::query()->where('start_date', '<=', $year.'-01-01')->where('end_date', '>=', $year.'-12-31')->exists()) {
+    if (FiscalYear::query()->where('start_date', '<=', $year.'-01-01')->where('end_date', '>=', $year.'-12-31')->exists()) {
         return;
     }
 
-    \Modules\ACCOUNTS\Models\FiscalYear::query()->create([
+    FiscalYear::query()->create([
         'name' => 'FY '.$year.'-'.($year + 1),
         'code' => 'FY'.substr((string) $year, 2).'-'.substr((string) ($year + 1), 2),
         'start_date' => $year.'-01-01',
@@ -177,8 +188,8 @@ test('one employee is hired, rostered, punched, granted leave, paid and can read
         'joining_date' => '2026-10-01',
         'employment_type' => 'Permanent',
         'status' => 'Active',
-        'department_id' => \Modules\HRM\Models\Department::factory()->create(['name' => 'Lifecycle Nursing'])->id,
-        'designation_id' => \Modules\HRM\Models\Designation::factory()->create(['name' => 'Staff Nurse'])->id,
+        'department_id' => Department::factory()->create(['name' => 'Lifecycle Nursing'])->id,
+        'designation_id' => Designation::factory()->create(['name' => 'Staff Nurse'])->id,
         'allow_overtime' => true,
         'allow_bonus' => true,
         'policy' => [
@@ -220,8 +231,13 @@ test('one employee is hired, rostered, punched, granted leave, paid and can read
     // Her biometric id is mapped for the device, which is how a punch finds her at all.
     expect(DB::table('device_users')->where('device_user_id', '9001')->value('employee_id'))->toBe('LIFE-001');
 
-    // She has no sign-in account yet; the HR desk links one later. Until then ESS tells her to ask.
-    expect($employee->user_id)->toBeNull();
+    // Hiring provisions her sign-in on the spot: one linked user on her address, temporary
+    // password, forced change. There is no separate "create the account" step anymore.
+    expect($employee->user_id)->not->toBeNull();
+    $provisioned = User::find($employee->user_id);
+    expect($provisioned->email)->toBe('noorjahan.akter@example.test')
+        ->and((bool) $provisioned->force_password_change)->toBeTrue()
+        ->and($provisioned->provisioned_employee_code)->toBe('LIFE-001');
 
     // ── 2. A shift, and the October duty roster ────────────────────────────────────────────────
     $this->post(route('hrm.shifts.store'), [
@@ -456,7 +472,7 @@ test('one employee is hired, rostered, punched, granted leave, paid and can read
         'cutlist_review_required' => false,
     ])->assertSessionHasNoErrors();
 
-    expect(app(\Modules\PAYROLL\Services\PayrollSettingsService::class)->current()->missing_attendance_policy)->toBe('waive');
+    expect(app(PayrollSettingsService::class)->current()->missing_attendance_policy)->toBe('waive');
 
     // ── 8. The month runs ───────────────────────────────────────────────────────────────────
     Bus::fake();
@@ -551,25 +567,15 @@ test('one employee is hired, rostered, punched, granted leave, paid and can read
         ->and(round((float) $ledger->sum('amount'), 2))->toBe(2000.0);
 
     // ── 11. She signs in and reads it herself ───────────────────────────────────────────────
-    $herAccount = User::create([
-        'name' => 'Noorjahan Akter',
-        'email' => 'noorjahan.akter@example.test',
+    // Her login is the one hiring provisioned. The temporary password was shown once, at
+    // hire, and cannot be read back — so the test stands in HR's shoes and sets a known
+    // one the way the reset command would, including clearing the forced change.
+    $herAccount = User::find(Employee::query()->find($employee->id)->user_id);
+    $herAccount->forceFill([
         'password' => bcrypt('secret-password'),
+        'force_password_change' => false,
         'email_verified_at' => now(),
-    ]);
-
-    // Linking the account is an edit on her employee page, not a database step.
-    $this->put(route('hrm.employees.update', $employee->id), [
-        'first_name' => $employee->first_name,
-        'last_name' => $employee->last_name,
-        'employment_type' => $employee->employment_type,
-        'status' => $employee->status,
-        'joining_date' => '2026-10-01',
-        'gender' => $employee->gender,
-        'user_id' => $herAccount->id,
-    ])->assertRedirect(route('hrm.employees.index'));
-
-    expect(Employee::query()->find($employee->id)->user_id)->toBe($herAccount->id);
+    ])->save();
 
     $this->actingAs($herAccount);
     $this->get(route('hrm.my.dashboard'))->assertOk();
@@ -615,8 +621,8 @@ test('an employee hired mid-month is paid pro rata, and a future joiner is left 
         'gender' => 'Male',
         'joining_date' => '2026-10-16',
         'policy' => ['shift_type' => 'Fixed', 'grace_time_in' => 15, 'grace_time_out' => 15, 'is_punishable' => true, 'duty_hours' => 8],
-        'salary' => ['basic_salary' => 20000, 'gross_salary' => 30000, 'net_salary' => 30000, 'effective_from' => '2026-10-16', 'is_current' => true, 'payment_method' => 'cash'],
-    ])->assertRedirect();
+        'salary' => ['basic_salary' => 20000, 'other_allowance' => 10000, 'gross_salary' => 30000, 'net_salary' => 30000, 'effective_from' => '2026-10-16', 'is_current' => true, 'payment_method' => 'cash'],
+    ])->assertRedirect()->assertSessionHasNoErrors();
 
     // Hired for November: not in October's payroll at all, not even as a zero.
     $this->post(route('hrm.employees.store'), [
@@ -628,8 +634,8 @@ test('an employee hired mid-month is paid pro rata, and a future joiner is left 
         'gender' => 'Male',
         'joining_date' => '2026-11-05',
         'policy' => ['shift_type' => 'Fixed', 'grace_time_in' => 15, 'grace_time_out' => 15, 'is_punishable' => true, 'duty_hours' => 8],
-        'salary' => ['basic_salary' => 20000, 'gross_salary' => 30000, 'net_salary' => 30000, 'effective_from' => '2026-11-05', 'is_current' => true, 'payment_method' => 'cash'],
-    ])->assertRedirect();
+        'salary' => ['basic_salary' => 20000, 'other_allowance' => 10000, 'gross_salary' => 30000, 'net_salary' => 30000, 'effective_from' => '2026-11-05', 'is_current' => true, 'payment_method' => 'cash'],
+    ])->assertRedirect()->assertSessionHasNoErrors();
 
     $this->put(route('payroll.settings.update'), [
         'currency' => 'BDT', 'punishment_days_per_salary_day' => 3,
@@ -687,7 +693,7 @@ test('an employee who resigns leaves the monthly sheet and is never docked after
             'gender' => 'Female',
             'joining_date' => '2026-01-01',
             'policy' => ['shift_type' => 'Fixed', 'grace_time_in' => 15, 'grace_time_out' => 15, 'is_punishable' => true, 'duty_hours' => 8, 'fallback_off_day' => 5],
-            'salary' => ['basic_salary' => 20000, 'gross_salary' => 30000, 'net_salary' => 30000, 'effective_from' => '2026-01-01', 'is_current' => true, 'payment_method' => 'cash'],
+            'salary' => ['basic_salary' => 20000, 'other_allowance' => 10000, 'gross_salary' => 30000, 'net_salary' => 30000, 'effective_from' => '2026-01-01', 'is_current' => true, 'payment_method' => 'cash'],
         ])->assertRedirect()->assertSessionHasNoErrors();
     }
 
@@ -699,10 +705,14 @@ test('an employee who resigns leaves the monthly sheet and is never docked after
 
     $resignation = DB::table('employee_resignations')->where('employee_id', 'LEAVE-B')->firstOrFail();
 
+    // A different authorized user must decide the requester's resignation.
+    $this->actingAs(User::query()->where('email', config('core.super_admin.email', 'admin@example.com'))->firstOrFail());
     $this->post(route('hrm.resignations.decision', $resignation->id), [
         'decision' => 'Approved',
         'decision_note' => 'Approved by the nursing superintendent; last working day 31 October.',
     ])->assertRedirect()->assertSessionHasNoErrors();
+
+    $this->actingAs($actor);
 
     $approved = DB::table('employee_resignations')->where('id', $resignation->id)->first();
     expect($approved->status)->toBe('Approved')
@@ -731,12 +741,12 @@ test('an employee who resigns leaves the monthly sheet and is never docked after
 
     // The reason is queryable, not folklore: an approved resignation whose last working day falls
     // on or before the period end takes the employee out of that period's payroll.
-    expect(\Modules\HRM\Models\Employee\EmployeeResignation::query()
+    expect(EmployeeResignation::query()
         ->where('employee_id', 'LEAVE-B')->where('status', 'Approved')
         ->whereDate('last_working_date', '<=', '2026-10-31')->exists())->toBeTrue();
 
     // And the attendance side agrees: nothing is docked for the month after she left.
-    $after = app(\Modules\PAYROLL\Services\HRM\HrmAttendancePayrollDataProvider::class)
+    $after = app(HrmAttendancePayrollDataProvider::class)
         ->summaryForEmployee('LEAVE-B', '2026-11-01', '2026-11-30');
     expect($after->unpaidLeaveDays)->toBe(0.0);
 });
@@ -767,7 +777,7 @@ test('the month cannot be run until the cutlist is signed off, and the bank advi
             'joining_date' => '2026-01-01',
             'policy' => ['shift_type' => 'Fixed', 'grace_time_in' => 15, 'grace_time_out' => 15, 'is_punishable' => true, 'duty_hours' => 8, 'fallback_off_day' => 5],
             'salary' => [
-                'basic_salary' => 15000, 'gross_salary' => 25000, 'net_salary' => 25000,
+                'basic_salary' => 15000, 'other_allowance' => 10000, 'gross_salary' => 25000, 'net_salary' => 25000,
                 'effective_from' => '2026-01-01', 'is_current' => true,
                 'payment_method' => $account ? 'bank' : 'cash',
                 'bank_name' => $account ? 'Dutch-Bangla Bank' : null,
@@ -784,7 +794,7 @@ test('the month cannot be run until the cutlist is signed off, and the bank advi
         'loan_approval_steps_text' => 'Payroll=Super Admin', 'cutlist_review_required' => true,
     ])->assertSessionHasNoErrors();
 
-    expect(app(\Modules\PAYROLL\Services\PayrollSettingsService::class)->current()->cutlist_review_required)->toBeTrue();
+    expect(app(PayrollSettingsService::class)->current()->cutlist_review_required)->toBeTrue();
 
     // No cutlist yet: the salary sheet is refused, and says where to go.
     $refused = $this->from(route('payroll.sheets.create'))->post(route('payroll.sheets.store'), [
@@ -800,7 +810,7 @@ test('the month cannot be run until the cutlist is signed off, and the bank advi
         'pay_year' => 2026, 'pay_month' => 10,
     ])->assertRedirect()->assertSessionHasNoErrors();
 
-    $cutlist = \Modules\PAYROLL\Models\PayrollCutlist::query()->where('pay_year', 2026)->where('pay_month', 10)->firstOrFail();
+    $cutlist = PayrollCutlist::query()->where('pay_year', 2026)->where('pay_month', 10)->firstOrFail();
     expect($cutlist->status)->toBe('generated')
         ->and($cutlist->items()->count())->toBe(2);
 
@@ -840,13 +850,13 @@ test('the month cannot be run until the cutlist is signed off, and the bank advi
     // pretends to have paid both.
     $this->post(route('payroll.bank-advices.generate', $sheet))->assertRedirect()->assertSessionHasNoErrors();
 
-    $advice = \Modules\PAYROLL\Models\PayrollBankAdvice::query()->where('salary_sheet_id', $sheet->id)->firstOrFail();
+    $advice = PayrollBankAdvice::query()->where('salary_sheet_id', $sheet->id)->firstOrFail();
     expect((int) $advice->employee_count)->toBe(1)
         ->and((float) $advice->total_amount)->toBe(25000.0)
         ->and($advice->items()->pluck('employee_id')->all())->toBe(['CUT-BANK']);
 
     $this->post(route('payroll.bank-advices.confirm', $advice))->assertRedirect()->assertSessionHasNoErrors();
-    expect(\Modules\PAYROLL\Models\PayrollBankAdvice::query()->findOrFail($advice->id)->status)->toBe('confirmed');
+    expect(PayrollBankAdvice::query()->findOrFail($advice->id)->status)->toBe('confirmed');
 
     $this->post(route('payroll.bank-advices.paid', $advice))->assertRedirect()->assertSessionHasNoErrors();
 
@@ -874,7 +884,7 @@ test('an approved increment is what the next payslip is calculated from, with no
         'gender' => 'Female',
         'joining_date' => '2024-01-01',
         'policy' => ['shift_type' => 'Fixed', 'grace_time_in' => 15, 'grace_time_out' => 15, 'is_punishable' => true, 'duty_hours' => 8, 'fallback_off_day' => 5],
-        'salary' => ['basic_salary' => 20000, 'gross_salary' => 30000, 'net_salary' => 30000, 'effective_from' => '2024-01-01', 'is_current' => true, 'payment_method' => 'cash'],
+        'salary' => ['basic_salary' => 20000, 'other_allowance' => 10000, 'gross_salary' => 30000, 'net_salary' => 30000, 'effective_from' => '2024-01-01', 'is_current' => true, 'payment_method' => 'cash'],
     ])->assertRedirect()->assertSessionHasNoErrors();
 
     // A 20% raise approved on 30 September, effective 1 October.
@@ -887,7 +897,7 @@ test('an approved increment is what the next payslip is calculated from, with no
         'reason' => 'Promoted to senior staff nurse after the October review.',
     ])->assertRedirect()->assertSessionHasNoErrors();
 
-    $increment = \Modules\PAYROLL\Models\SalaryIncrement::query()->where('employee_id', 'INC-001')->firstOrFail();
+    $increment = SalaryIncrement::query()->where('employee_id', 'INC-001')->firstOrFail();
     expect($increment->status)->toBe('pending');
 
     // Nothing has changed in the salary history before approval — the request is only a request.
@@ -915,9 +925,9 @@ test('an approved increment is what the next payslip is calculated from, with no
 
     // September was paid at the old rate and October at the new one: the split is by effective date,
     // which is why payroll threads salary segments rather than a single current figure.
-    $september = app(\Modules\PAYROLL\Services\HRM\HrmEmployeePayrollDataProvider::class)
+    $september = app(HrmEmployeePayrollDataProvider::class)
         ->employeesForPayroll('2026-09-01', '2026-09-30')->firstWhere(fn ($e) => $e->employeeId === 'INC-001');
-    $october = app(\Modules\PAYROLL\Services\HRM\HrmEmployeePayrollDataProvider::class)
+    $october = app(HrmEmployeePayrollDataProvider::class)
         ->employeesForPayroll('2026-10-01', '2026-10-31')->firstWhere(fn ($e) => $e->employeeId === 'INC-001');
 
     expect(round((float) $september->grossSalary, 2))->toBe(30000.0)
@@ -926,7 +936,7 @@ test('an approved increment is what the next payslip is calculated from, with no
         ->and($october->salarySegments[0]['from'])->toBe('2026-10-01');
 
     // A month that straddles the change is weighted day by day.
-    $straddling = app(\Modules\PAYROLL\Services\HRM\HrmEmployeePayrollDataProvider::class)
+    $straddling = app(HrmEmployeePayrollDataProvider::class)
         ->employeesForPayroll('2026-09-21', '2026-10-20')->firstWhere(fn ($e) => $e->employeeId === 'INC-001');
 
     expect($straddling->salarySegments)->toHaveCount(2)
@@ -953,7 +963,7 @@ test('a staff advance is requested, approved, deducted from the payslip and clos
         'gender' => 'Male',
         'joining_date' => '2024-01-01',
         'policy' => ['shift_type' => 'Fixed', 'grace_time_in' => 15, 'grace_time_out' => 15, 'is_punishable' => true, 'duty_hours' => 8, 'fallback_off_day' => 5],
-        'salary' => ['basic_salary' => 15000, 'gross_salary' => 25000, 'net_salary' => 25000, 'effective_from' => '2024-01-01', 'is_current' => true, 'payment_method' => 'bank', 'bank_name' => 'Dutch-Bangla Bank', 'bank_account_no' => '1931030788700'],
+        'salary' => ['basic_salary' => 15000, 'other_allowance' => 10000, 'gross_salary' => 25000, 'net_salary' => 25000, 'effective_from' => '2024-01-01', 'is_current' => true, 'payment_method' => 'bank', 'bank_name' => 'Dutch-Bangla Bank', 'bank_account_no' => '1931030788700'],
     ])->assertRedirect()->assertSessionHasNoErrors();
 
     $this->put(route('payroll.settings.update'), [
@@ -972,7 +982,7 @@ test('a staff advance is requested, approved, deducted from the payslip and clos
         'purpose' => 'His daughter\'s admission fee at the government school.',
     ])->assertRedirect()->assertSessionHasNoErrors();
 
-    $loan = \Modules\PAYROLL\Models\PayrollLoan::query()->where('employee_id', 'LOAN-001')->firstOrFail();
+    $loan = PayrollLoan::query()->where('employee_id', 'LOAN-001')->firstOrFail();
     expect($loan->status)->toBe('pending')
         ->and((float) $loan->installment_amount)->toBe(1000.0)
         ->and((float) $loan->interest_rate)->toBe(0.0);
@@ -980,14 +990,14 @@ test('a staff advance is requested, approved, deducted from the payslip and clos
     // The requester cannot approve his own advance.
     $this->from(route('payroll.loans.show', $loan))->post(route('payroll.loans.approve', $loan), [])
         ->assertSessionHasErrors();
-    expect(\Modules\PAYROLL\Models\PayrollLoan::query()->findOrFail($loan->id)->status)->toBe('pending');
+    expect(PayrollLoan::query()->findOrFail($loan->id)->status)->toBe('pending');
 
     $this->actingAs(lifecycleApprover())->post(route('payroll.loans.approve', $loan), [
         'comments' => 'Approved by the payroll officer; three equal deductions from October.',
     ])->assertRedirect()->assertSessionHasNoErrors();
 
     $this->actingAs($actor);
-    $loan = \Modules\PAYROLL\Models\PayrollLoan::query()->findOrFail($loan->id);
+    $loan = PayrollLoan::query()->findOrFail($loan->id);
     expect($loan->status)->toBe('active')
         ->and($loan->installments()->count())->toBe(3);
 
@@ -1021,6 +1031,6 @@ test('a staff advance is requested, approved, deducted from the payslip and clos
     // Paying the slip marks the installment paid; the loan stays active because two more are due.
     $this->post(route('payroll.slips.payment-status', $slip), ['payment_status' => 'paid'])->assertRedirect();
 
-    expect(\Modules\PAYROLL\Models\PayrollLoan::query()->findOrFail($loan->id)->status)->toBe('active')
-        ->and(\Modules\PAYROLL\Models\PayrollLoanInstallment::query()->where('payroll_loan_id', $loan->id)->where('status', 'paid')->count())->toBe(1);
+    expect(PayrollLoan::query()->findOrFail($loan->id)->status)->toBe('active')
+        ->and(PayrollLoanInstallment::query()->where('payroll_loan_id', $loan->id)->where('status', 'paid')->count())->toBe(1);
 });

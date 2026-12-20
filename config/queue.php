@@ -39,7 +39,9 @@ return [
             'connection' => env('DB_QUEUE_CONNECTION'),
             'table' => env('DB_QUEUE_TABLE', 'jobs'),
             'queue' => env('DB_QUEUE', 'default'),
-            'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 400),
+            // DatabaseQueue uses this connection-wide lease; per-job retryAfter properties
+            // are ignored. Leave room beyond the longest declared 1800-second job.
+            'retry_after' => max(1860, (int) env('DB_QUEUE_RETRY_AFTER', 3600)),
             'after_commit' => false,
         ],
 

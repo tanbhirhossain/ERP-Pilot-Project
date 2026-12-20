@@ -6,6 +6,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Modules\CORE\Repositories\Concerns\BuildsDatatableQueries;
 use Modules\CORE\Support\DataTableQuery;
 use Modules\HRM\Interfaces\Employee\EmployeeRepositoryInterface;
@@ -158,8 +159,13 @@ class EmployeeRepository implements EmployeeRepositoryInterface
             }
             unset($data['profile'],$data['policy'],$data['salary'],$data['educations'],$data['experiences'],$data['skills'],$data['supervisors']);
             $oldBiometric = $e->biometric_id;
+            $oldPhoto = $e->photo;
             $e->fill($data);
             $e->save();
+            // Replacing the photo orphans the previous file — remove it from the public disk.
+            if (array_key_exists('photo', $data) && $oldPhoto && $oldPhoto !== $e->photo) {
+                Storage::disk('public')->delete($oldPhoto);
+            }
             // Professional: keep device_users in sync with employees.biometric_id
             if (array_key_exists('biometric_id', $data)) {
                 $newBio = $data['biometric_id'] ? trim((string) $data['biometric_id']) : null;
@@ -295,7 +301,12 @@ class EmployeeRepository implements EmployeeRepositoryInterface
 
     public function delete(Employee $e): void
     {
-        DB::transaction(fn () => $e->delete());
+        DB::transaction(function () use ($e): void {
+            if ($e->photo) {
+                Storage::disk('public')->delete($e->photo);
+            }
+            $e->delete();
+        });
     }
 
     private function baseQuery(): Builder
@@ -340,5 +351,87 @@ class EmployeeRepository implements EmployeeRepositoryInterface
                 $q->whereHas('salaries', fn ($s) => $s->where('is_current', true)->where('payment_method', $v));
             },
         ];
+    }
+    public function findByUserId(int $userId, array $with = []): ?Employee
+    {
+        $query = Employee::where('user_id', $userId);
+
+        if ($with !== []) {
+            $query->with($with);
+        }
+
+        return $query->first();
+    }
+    public function teamMembers(?array $codes): Collection
+    {
+        $query = Employee::with(['department:id,name', 'designation:id,name'])
+            ->orderBy('full_name')->orderBy('first_name');
+
+        if ($codes !== null) {
+            $query->whereIn('employee_id', $codes);
+        }
+
+        return $query->get([
+            'employee_id', 'full_name', 'first_name', 'last_name', 'department_id',
+            'designation_id', 'status', 'employment_type', 'joining_date', 'photo',
+        ]);
+    }
+    public function directoryPaginate(?string $search, ?int $departmentId, ?string $status, int $perPage): LengthAwarePaginator
+    {
+        $query = Employee::with(['department:id,name', 'designation:id,name'])
+            ->orderBy('full_name')->orderBy('first_name');
+
+        if ($search !== null && $search !== '') {
+            $s = '%'.$search.'%';
+            $query->where(function ($q) use ($s): void {
+                $q->where('employee_id', 'like', $s)
+                    ->orWhere('full_name', 'like', $s)
+                    ->orWhere('first_name', 'like', $s)
+                    ->orWhere('last_name', 'like', $s)
+                    ->orWhere('phone', 'like', $s);
+            });
+        }
+
+        if ($departmentId !== null) {
+            $query->where('department_id', $departmentId);
+        }
+
+        if ($status !== null && $status !== '') {
+            $query->where('status', $status);
+        }
+
+        return $query->paginate($perPage);
+    }
+    public function countActive(): int
+    {
+        return Employee::where('is_active', true)->count();
+    }
+    public function countActiveByEmploymentType(string $type): int
+    {
+        return Employee::where('is_active', true)->where('employment_type', $type)->count();
+    }
+    public function countJoinedBetween(string $from, string $to): int
+    {
+        return Employee::whereBetween('joining_date', [$from, $to])->count();
+    }
+    public function knownCodes(array $codes): array
+    {
+        return Employee::whereIn('employee_id', $codes)->pluck('employee_id')->all();
+    }
+    public function userIdForCode(string $code): ?int
+    {
+        $id = Employee::where('employee_id', $code)->value('user_id');
+
+        return $id !== null ? (int) $id : null;
+    }
+    public function userIdsForCodes(array $codes): array
+    {
+        return Employee::whereIn('employee_id', $codes)
+            ->whereNotNull('user_id')->pluck('user_id')->all();
+    }
+    public function userIdsForDepartments(array $departmentIds): array
+    {
+        return Employee::whereIn('department_id', $departmentIds)
+            ->whereNotNull('user_id')->pluck('user_id')->all();
     }
 }

@@ -6,6 +6,9 @@ use Illuminate\Database\Seeder;
 use Modules\ACCOUNTS\Database\Seeders\AccountsDemoSeeder;
 use Modules\ACCOUNTS\Database\Seeders\AccountsPermissionSeeder;
 use Modules\CORE\Database\Seeders\CoreSeeder;
+use Modules\CORE\Database\Seeders\MakerCheckerSeeder;
+use Modules\HRM\Database\Seeders\ApprovalChainSeeder;
+use Modules\HRM\Database\Seeders\TeamWorkNoticeSeeder;
 use Modules\CORE\Database\Seeders\Phase1Seeder;
 use Modules\CORE\Database\Seeders\SuperAdminSeeder;
 use Modules\HRM\Database\Seeders\AMZOctober2026CalendarSeeder;
@@ -43,6 +46,13 @@ class DatabaseSeeder extends Seeder
         $this->call([
             CoreSeeder::class,
             SuperAdminSeeder::class,
+            // Maker-checker roles + demo users for the Purchase/Accounting two-door rule.
+            // Idempotent: safe on dev AND production; re-runs converge, never strip.
+            MakerCheckerSeeder::class,
+            // Approval engine: approver roles + leave/overtime chains (Phase 2).
+            ApprovalChainSeeder::class,
+            // Team work/notice permissions (Phase 3).
+            TeamWorkNoticeSeeder::class,
             HRMPermissionSeeder::class,
             PAYROLLPermissionSeeder::class,
             // The fallback shift attendance classification depends on. Extracted from migration

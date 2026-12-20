@@ -124,7 +124,7 @@ class AttendancePairRepository implements AttendancePairRepositoryInterface
 
     private function sortable(): array
     {
-        return ['id' => 'id', 'duty_date' => 'duty_date', 'punch_in' => 'punch_in', 'worked_hours' => 'worked_hours', 'created_at' => 'created_at'];
+        return ['id' => 'id', 'employee_id' => 'employee_id', 'duty_date' => 'duty_date', 'punch_in' => 'punch_in', 'worked_hours' => 'worked_hours', 'created_at' => 'created_at'];
     }
 
     private function filters(): array
@@ -139,5 +139,13 @@ class AttendancePairRepository implements AttendancePairRepositoryInterface
             'department_id' => fn (Builder $q, string $v) => $q->whereHas('employee', fn (Builder $qq) => $qq->where('department_id', $v)),
             'designation_id' => fn (Builder $q, string $v) => $q->whereHas('employee', fn (Builder $qq) => $qq->where('designation_id', $v)),
         ];
+    }
+    public function paginateForEmployee(string $code, string $from, string $to, int $perPage): LengthAwarePaginator
+    {
+        return AttendancePair::where('employee_id', $code)
+            ->whereBetween('duty_date', [$from, $to])
+            ->orderByDesc('duty_date')
+            ->orderByDesc('id')
+            ->paginate($perPage);
     }
 }

@@ -178,3 +178,13 @@ test('a punishable policy still refuses to guess a rate, and says what to fix', 
         ->toArray())
         ->toThrow(ValidationException::class, 'payroll was stopped rather than silently underpaying');
 });
+
+test('an employee without a policy cannot receive a guessed salary rate', function (): void {
+    $employee = pswEmployee('M302018', '2026-11-05');
+    EmployeePolicy::query()->where('employee_id', $employee->employee_id)->delete();
+    $provider = app(EmployeePayrollDataProviderInterface::class);
+
+    expect($provider->countEmployeesForPayroll(PSW_START, PSW_END))->toBe(0)
+        ->and(pswBatch())->toBe([])
+        ->and($provider->unpayableForPeriod(PSW_START, PSW_END)->pluck('employee_id')->all())->toContain('M302018');
+});

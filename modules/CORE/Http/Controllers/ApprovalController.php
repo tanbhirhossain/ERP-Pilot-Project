@@ -5,6 +5,7 @@ namespace Modules\CORE\Http\Controllers;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Modules\CORE\Models\ApprovalPolicy;
@@ -20,6 +21,13 @@ use Modules\CORE\Services\ApprovalService;
  */
 class ApprovalController extends Controller
 {
+    private const DOCUMENT_TYPES = [
+        'purchase_order' => 'Purchase Order (confirm)',
+        'vendor_bill' => 'Vendor Bill (post)',
+        'sales_invoice' => 'Sales Invoice (post)',
+        'purchase_requisition' => 'Purchase Requisition (submit/approve)',
+    ];
+
     public function __construct(private readonly ApprovalService $approvals) {}
 
     public function index(Request $request): Response
@@ -61,11 +69,10 @@ class ApprovalController extends Controller
 
         return Inertia::render('CORE::Approvals/Policies', [
             'policies' => $policies,
-            'documentTypes' => [
-                ['value' => 'purchase_order', 'label' => 'Purchase Order (confirm)'],
-                ['value' => 'vendor_bill', 'label' => 'Vendor Bill (post)'],
-                ['value' => 'sales_invoice', 'label' => 'Sales Invoice (post)'],
-            ],
+            'documentTypes' => array_map(
+                fn (string $value): array => ['value' => $value, 'label' => self::DOCUMENT_TYPES[$value]],
+                array_keys(self::DOCUMENT_TYPES),
+            ),
         ]);
     }
 
@@ -73,7 +80,7 @@ class ApprovalController extends Controller
     {
         $data = $request->validate([
             'name' => 'required|string|max:120',
-            'document_type' => 'required|in:purchase_order,vendor_bill,sales_invoice',
+            'document_type' => ['required', Rule::in(array_keys(self::DOCUMENT_TYPES))],
             'min_amount' => 'required|numeric|min:0',
             'approver_permission' => 'required|string|max:128',
             'require_segregation' => 'boolean',

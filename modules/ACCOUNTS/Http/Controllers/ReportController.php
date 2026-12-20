@@ -4,6 +4,7 @@ namespace Modules\ACCOUNTS\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Modules\ACCOUNTS\Models\Account;
@@ -62,16 +63,32 @@ class ReportController extends Controller
 
     public function payables(Request $r): Response
     {
-        $q = Payable::with(['journal'])->when($r->input('status'), fn ($qq, $v) => $qq->where('status', $v))->latest()->paginate(20);
+        $filters = $r->validate(['status' => ['nullable', Rule::in(['open', 'partial', 'paid', 'overdue', 'void'])], 'search' => ['nullable', 'string', 'max:120']]);
+        $search = trim($filters['search'] ?? '');
+        $q = Payable::with(['journal', 'partner:id,name'])
+            ->when($filters['status'] ?? null, fn ($q, $status) => $q->where('status', $status))
+            ->when($search !== '', fn ($q) => $q->where(fn ($nested) => $nested
+                ->where('bill_no', 'like', '%'.$search.'%')
+                ->orWhereHas('journal', fn ($journal) => $journal->where('journal_no', 'like', '%'.$search.'%'))
+                ->orWhereHas('partner', fn ($partner) => $partner->where('name', 'like', '%'.$search.'%'))))
+            ->latest()->paginate(20)->withQueryString();
 
-        return Inertia::render('ACCOUNTS::Reports/Payables', ['payables' => $q, 'filters' => $r->only('status')]);
+        return Inertia::render('ACCOUNTS::Reports/Payables', ['payables' => $q, 'filters' => $filters]);
     }
 
     public function receivables(Request $r): Response
     {
-        $q = Receivable::with(['journal'])->when($r->input('status'), fn ($qq, $v) => $qq->where('status', $v))->latest()->paginate(20);
+        $filters = $r->validate(['status' => ['nullable', Rule::in(['open', 'partial', 'paid', 'overdue', 'void'])], 'search' => ['nullable', 'string', 'max:120']]);
+        $search = trim($filters['search'] ?? '');
+        $q = Receivable::with(['journal', 'partner:id,name'])
+            ->when($filters['status'] ?? null, fn ($q, $status) => $q->where('status', $status))
+            ->when($search !== '', fn ($q) => $q->where(fn ($nested) => $nested
+                ->where('invoice_no', 'like', '%'.$search.'%')
+                ->orWhereHas('journal', fn ($journal) => $journal->where('journal_no', 'like', '%'.$search.'%'))
+                ->orWhereHas('partner', fn ($partner) => $partner->where('name', 'like', '%'.$search.'%'))))
+            ->latest()->paginate(20)->withQueryString();
 
-        return Inertia::render('ACCOUNTS::Reports/Receivables', ['receivables' => $q, 'filters' => $r->only('status')]);
+        return Inertia::render('ACCOUNTS::Reports/Receivables', ['receivables' => $q, 'filters' => $filters]);
     }
 
     public function cashFlow(Request $r): Response

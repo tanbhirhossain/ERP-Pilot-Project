@@ -17,7 +17,7 @@ class EmployeeMovement extends Model
 
     protected $guarded = [];
 
-    protected $casts = ['effective_date' => 'date', 'from_salary' => 'decimal:2', 'to_salary' => 'decimal:2', 'increment_amount' => 'decimal:2', 'approved_at' => 'datetime'];
+    protected $casts = ['effective_date' => 'date:Y-m-d', 'from_salary' => 'decimal:2', 'to_salary' => 'decimal:2', 'increment_amount' => 'decimal:2', 'approved_at' => 'datetime'];
 
     public function employee(): BelongsTo
     {

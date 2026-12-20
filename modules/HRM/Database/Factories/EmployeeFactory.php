@@ -30,6 +30,8 @@ class EmployeeFactory extends Factory
             'status' => 'Active',
             'blood_group' => $this->faker->randomElement(['A+', 'B+', 'O+', 'AB+']),
             'is_active' => true,
+            // Eligible unless a test explicitly opts out — mirrors production intent.
+            'allow_overtime' => true,
         ];
     }
 }

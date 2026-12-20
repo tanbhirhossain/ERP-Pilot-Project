@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Storage;
 use Modules\CORE\Models\User;
 use Modules\HRM\Database\Factories\EmployeeFactory;
 use Modules\HRM\Models\Attendance\AttendanceDaily;
@@ -33,6 +34,8 @@ class Employee extends Model
     use HasFactory, LogsActivity, SoftDeletes;
 
     protected $guarded = [];
+
+    protected $appends = ['photo_url'];
 
     protected $casts = ['joining_date' => 'date', 'date_of_birth' => 'date', 'is_active' => 'boolean', 'joining_salary' => 'decimal:2'];
 
@@ -214,5 +217,15 @@ class Employee extends Model
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()->useLogName('hrm_employee')->logAll()->logOnlyDirty()->setDescriptionForEvent(fn (string $event): string => class_basename($this).' '.$event);
+    }
+
+    /** Public URL of the uploaded photo for Inertia pages; null keeps the initials fallback. */
+    public function getPhotoUrlAttribute(): ?string
+    {
+        if (! $this->photo) {
+            return null;
+        }
+
+        return Storage::disk('public')->exists($this->photo) ? Storage::disk('public')->url($this->photo) : null;
     }
 }

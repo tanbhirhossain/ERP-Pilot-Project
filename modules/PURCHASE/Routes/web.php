@@ -46,6 +46,8 @@ Route::middleware(['web', 'auth'])->prefix('purchase')->name('purchase.')->group
     // Bills
     Route::get('bills', [VendorBillController::class, 'index'])->middleware(PermissionMiddleware::class.':purchase.bills.view')->name('bills.index');
     Route::get('bills/create', [VendorBillController::class, 'create'])->middleware(PermissionMiddleware::class.':purchase.bills.manage')->name('bills.create');
+    // Before `bills/{bill}`: otherwise "create-asset" binds as a bill id and 404s on model binding.
+    Route::get('bills/create-asset', [VendorBillController::class, 'createAsset'])->middleware(PermissionMiddleware::class.':purchase.bills.manage')->name('bills.create_asset');
     Route::post('bills', [VendorBillController::class, 'store'])->middleware(PermissionMiddleware::class.':purchase.bills.manage')->name('bills.store');
     Route::get('bills/{bill}', [VendorBillController::class, 'show'])->middleware(PermissionMiddleware::class.':purchase.bills.view')->name('bills.show');
     Route::get('bills/{bill}/edit', [VendorBillController::class, 'edit'])->middleware(PermissionMiddleware::class.':purchase.bills.manage')->name('bills.edit');
@@ -54,6 +56,7 @@ Route::middleware(['web', 'auth'])->prefix('purchase')->name('purchase.')->group
     Route::post('bills/{bill}/post', [VendorBillController::class, 'post'])->middleware(PermissionMiddleware::class.':purchase.bills.post')->name('bills.post');
     Route::post('bills/{bill}/void', [VendorBillController::class, 'void'])->middleware(PermissionMiddleware::class.':purchase.bills.void')->name('bills.void');
     Route::post('bills/{bill}/pay', [VendorBillController::class, 'pay'])->middleware(PermissionMiddleware::class.':purchase.payments.manage')->name('bills.pay');
+    Route::post('bills/payments/{payment}/void', [VendorBillController::class, 'voidPayment'])->middleware(PermissionMiddleware::class.':purchase.payments.manage')->name('bills.payments.void');
 
     // Returns (Purchase Return / Debit Note)
     Route::get('returns', [PurchaseReturnController::class, 'index'])->middleware(PermissionMiddleware::class.':purchase.returns.view')->name('returns.index');
@@ -64,6 +67,7 @@ Route::middleware(['web', 'auth'])->prefix('purchase')->name('purchase.')->group
     Route::put('returns/{return}', [PurchaseReturnController::class, 'update'])->middleware(PermissionMiddleware::class.':purchase.returns.manage')->name('returns.update');
     Route::delete('returns/{return}', [PurchaseReturnController::class, 'destroy'])->middleware(PermissionMiddleware::class.':purchase.returns.manage')->name('returns.destroy');
     Route::post('returns/{return}/post', [PurchaseReturnController::class, 'post'])->middleware(PermissionMiddleware::class.':purchase.returns.post')->name('returns.post');
+Route::post('returns/{return}/void', [PurchaseReturnController::class, 'void'])->middleware(PermissionMiddleware::class.':purchase.returns.post')->name('returns.void'); // SQA-070 — no returns.void grant exists; whoever could post can un-post
 
     // Landed Costs (Freight/Customs allocation)
     Route::get('landed-costs', [LandedCostController::class, 'index'])->middleware(PermissionMiddleware::class.':purchase.landed.view')->name('landed-costs.index');
@@ -97,6 +101,7 @@ Route::middleware(['web', 'auth'])->prefix('purchase')->name('purchase.')->group
     Route::get('rfqs/create', [PurchaseRfqController::class, 'create'])->middleware(PermissionMiddleware::class.':purchase.rfq.manage')->name('rfqs.create');
     Route::post('rfqs', [PurchaseRfqController::class, 'store'])->middleware(PermissionMiddleware::class.':purchase.rfq.manage')->name('rfqs.store');
     Route::get('rfqs/{rfq}', [PurchaseRfqController::class, 'show'])->middleware(PermissionMiddleware::class.':purchase.rfq.view')->name('rfqs.show');
+Route::get('rfqs/{rfq}/edit', [PurchaseRfqController::class, 'edit'])->middleware(PermissionMiddleware::class.':purchase.rfq.manage')->name('rfqs.edit');
     Route::put('rfqs/{rfq}', [PurchaseRfqController::class, 'update'])->middleware(PermissionMiddleware::class.':purchase.rfq.manage')->name('rfqs.update');
     Route::delete('rfqs/{rfq}', [PurchaseRfqController::class, 'destroy'])->middleware(PermissionMiddleware::class.':purchase.rfq.manage')->name('rfqs.destroy');
     Route::post('rfqs/{rfq}/send', [PurchaseRfqController::class, 'send'])->middleware(PermissionMiddleware::class.':purchase.rfq.manage')->name('rfqs.send');

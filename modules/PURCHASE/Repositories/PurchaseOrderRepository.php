@@ -87,7 +87,7 @@ class PurchaseOrderRepository implements PurchaseOrderRepositoryInterface
         $pref = config('purchase.code.order_prefix', 'PO-');
 
         return DB::transaction(function () use ($pref, $pad): string {
-            $last = PurchaseOrder::where('order_no', 'like', $pref.'%')->lockForUpdate()->orderByDesc('id')->value('order_no');
+            $last = PurchaseOrder::withTrashed()->where('order_no', 'like', $pref.'%')->lockForUpdate()->orderByDesc('id')->value('order_no');
             $n = $last ? ((int) substr($last, strlen($pref)) + 1) : 1;
 
             return $pref.str_pad((string) $n, $pad, '0', STR_PAD_LEFT);

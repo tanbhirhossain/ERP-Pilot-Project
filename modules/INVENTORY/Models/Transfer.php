@@ -55,6 +55,12 @@ class Transfer extends Model
         return $this->status === 'in_transit';
     }
 
+    // SQA-077 — anything not yet received (or already cancelled) can still be stopped.
+    public function canCancel(): bool
+    {
+        return in_array($this->status, ['draft', 'pending', 'in_transit'], true);
+    }
+
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()->useLogName('inventory_transfer')->logAll()->logOnlyDirty()->setDescriptionForEvent(fn (string $e) => "Transfer {$e}");

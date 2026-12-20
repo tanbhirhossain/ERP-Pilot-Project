@@ -65,6 +65,15 @@ class FixedAssetController extends Controller
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
+        // SQA-110 — the form promises blank salvage means the category default, but the
+        // explicit null reached the NOT NULL column and 500d. Coalesce to the category's
+        // default percentage of cost (0 when the category keeps nothing back).
+        if (! isset($data['salvage_value']) || $data['salvage_value'] === '' || $data['salvage_value'] === null) {
+            $cat = AssetCategory::find($data['category_id']);
+            $pct = $cat ? (float) $cat->default_salvage_pct : 0;
+            $data['salvage_value'] = round((float) $data['cost'] * $pct / 100, 2);
+        }
+
         $asset = FixedAsset::create($data + [
             'asset_code' => $this->nextCode(),
             'status' => 'draft',
